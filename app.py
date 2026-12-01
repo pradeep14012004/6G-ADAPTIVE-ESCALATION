@@ -40,6 +40,9 @@ from config import (
     APP_FAILURE_SURGERY_PUBLISH_MS, ANOMALY_SCORE_DISPLAY_THRESHOLD,
     APP_ANOMALY_SAMPLE_MAX, ANOMALY_SCORE_VERSION,
     THRESHOLD_SEARCH_LOW, THRESHOLD_SEARCH_HIGH, THRESHOLD_STEPS,
+    APP_THRESHOLD_STEP, APP_TRAFFIC_HISTORY_MAX,
+    APP_QOS_LATENCY_MIN_MS, APP_QOS_LATENCY_MAX_MS,
+    APP_DEVICE_TABLE_HEIGHT, APP_ACTION_LOG_LIMIT, APP_ACTION_LOG_HEIGHT,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -148,7 +151,7 @@ with st.sidebar:
         "🔭 Prediction Horizon (steps)", APP_PREDICTION_MIN_STEPS, APP_PREDICTION_MAX_STEPS, DEFAULT_PRED_WIN
     )
     threshold = st.slider(
-        "τ Escalation Threshold", 0.40, 0.95, DEFAULT_THRESHOLD, 0.01
+        "τ Escalation Threshold", THRESHOLD_SEARCH_LOW, THRESHOLD_SEARCH_HIGH, DEFAULT_THRESHOLD, APP_THRESHOLD_STEP
     )
     emergency = st.toggle("🚨 Emergency Mode (manual escalation override)", value=DEFAULT_EMERGENCY)
     st.caption("When enabled, the selected scenario is deliberately escalated for demonstration.")
@@ -311,7 +314,7 @@ with tab1:
 
     with col_l:
         st.subheader("📈 Traffic Prediction")
-        hist_len = min(100, len(traffic_series))
+        hist_len = min(APP_TRAFFIC_HISTORY_MAX, len(traffic_series))
         hist     = traffic_series[-hist_len:]
         ts_hist  = list(range(-hist_len, 0))
         ts_pred  = list(range(0, pred_window))
@@ -366,7 +369,7 @@ with tab1:
     demo_rng = np.random.default_rng(RANDOM_SEED)
     qos_hist = np.clip(demo_rng.normal(qos_score, APP_QOS_SCORE_NOISE, APP_QOS_HISTORY_POINTS), 0, 2)
     bw_hist  = np.clip(demo_rng.normal(alloc["allocated_bandwidth"], APP_QOS_BANDWIDTH_NOISE_MBPS, APP_QOS_HISTORY_POINTS), 0, NETWORK_CAPACITY_MBPS)
-    lat_hist = np.clip(demo_rng.normal(alloc["allocated_latency"], APP_QOS_LATENCY_NOISE_MS, APP_QOS_HISTORY_POINTS), 0.1, 50)
+    lat_hist = np.clip(demo_rng.normal(alloc["allocated_latency"], APP_QOS_LATENCY_NOISE_MS, APP_QOS_HISTORY_POINTS), APP_QOS_LATENCY_MIN_MS, APP_QOS_LATENCY_MAX_MS)
     st.caption("Illustrative synthetic QoS traces; these are not measured network telemetry.")
     st.plotly_chart(
         fig_qos_dashboard(list(range(APP_QOS_HISTORY_POINTS)), qos_hist, bw_hist, lat_hist),
@@ -510,7 +513,7 @@ with tab2:
 
         from modules.network_manager import get_slice_state, get_action_log, NETWORK_CAPACITY_MBPS
         slice_state = get_slice_state()
-        action_log  = get_action_log(10)
+        action_log  = get_action_log(APP_ACTION_LOG_LIMIT)
 
         with placeholder.container():
             # KPIs
@@ -543,7 +546,7 @@ with tab2:
                       "llm_source","allocated_bandwidth","allocated_latency","policy_action"]:
                 if c in df.columns: cols.append(c)
             tbl = df[cols].sort_values("priority", ascending=False).reset_index(drop=True)
-            st.dataframe(tbl, use_container_width=True, height=300)
+            st.dataframe(tbl, use_container_width=True, height=APP_DEVICE_TABLE_HEIGHT)
 
             llm_rows = [d for d in rows if d.get("llm_response")]
             if llm_rows:
@@ -563,7 +566,7 @@ with tab2:
             m3.metric("Policy Actions",     len(action_log))
             m4.metric("LLM Calls",          int(df["llm_invoked"].sum()) if "llm_invoked" in df.columns else 0)
             if action_log:
-                st.dataframe(pd.DataFrame(action_log), use_container_width=True, height=200)
+                st.dataframe(pd.DataFrame(action_log), use_container_width=True, height=APP_ACTION_LOG_HEIGHT)
             st.markdown("---")
 
             # Charts
