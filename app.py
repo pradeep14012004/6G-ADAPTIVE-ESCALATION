@@ -207,10 +207,11 @@ with tab1:
                                   traffic_input * BANDWIDTH_TRAFFIC_RATIO, profile["reliability"])
     esc       = escalation_score(norm_err, a_score, qos_risk)
     llm_needed = (esc > threshold) or emergency
+    llm_invoked = bool(run_btn and llm_needed)
     qos_score  = compute_qos(traffic_input * BANDWIDTH_TRAFFIC_RATIO, profile["reliability"],
                               profile["latency_ms"], device_type)
 
-    if run_btn and llm_needed:
+    if llm_invoked:
         from modules.llm import invoke_llm
         context = {
             "device_type": device_type, "traffic_mbps": traffic_input,
@@ -227,7 +228,7 @@ with tab1:
     else:
         slice_rec = default_slice(device_type)
 
-    alloc = allocate_resources(predicted_now, slice_rec, llm_needed, device_type)
+    alloc = allocate_resources(predicted_now, slice_rec, llm_invoked, device_type)
 
     # ── KPI Row ───────────────────────────────────────────────────────────
     c1, c2, c3, c4, c5 = st.columns(5)
@@ -236,7 +237,9 @@ with tab1:
     c3.metric("🎯 Confidence",  f"{conf*100:.1f} %")
     c4.metric("⚡ Esc. Score",  f"{esc:.3f}",
               delta=f"τ={threshold:.2f}", delta_color="inverse")
-    c5.metric("🤖 LLM Invoked", "YES 🔴" if llm_needed else "NO 🟢")
+    c5.metric("🤖 LLM Invoked", "YES 🔴" if llm_invoked else "NO 🟢")
+    if llm_needed and not llm_invoked:
+        st.info("Escalation condition met. Click **Run Framework** to execute the Groq request.")
 
     st.markdown("---")
 
@@ -279,9 +282,13 @@ with tab1:
 
     with col_llm:
         st.subheader("🤖 LLM Decision")
-        if llm_needed:
-            st.error("### 🔴 LLM ESCALATION REQUESTED")
+        if llm_invoked:
+            st.error("### 🔴 LLM INVOKED")
             st.caption(f"Recommendation source: {slice_rec.get('_source', 'Unverified')}")
+            st.json(slice_rec)
+        elif llm_needed:
+            st.warning("### 🟠 ESCALATION REQUIRED — NOT YET EXECUTED")
+            st.info("Click **Run Framework** to send the context to Groq.")
             st.json(slice_rec)
         else:
             st.success("### 🟢 LLM NOT REQUIRED")
@@ -315,23 +322,31 @@ with tab1:
 
     with col_cost:
         st.subheader("💰 Cost Function")
-        energy = energy_model(alloc["allocated_bandwidth"], llm_needed)
+        energy = energy_model(alloc["allocated_bandwidth"], llm_invoked)
         cost   = compute_cost(alloc["allocated_latency"], energy,
-                              int(llm_needed), alloc["resource_waste"])
+                              int(llm_invoked), alloc["resource_waste"])
         st.metric("Cost",   f"{cost:.4f}")
         st.metric("Energy", f"{energy:.2f} J")
 
         sim_results = []
-        for _ in range(50):
-            t  = float(np.random.uniform(20, 150))
-            p  = t + float(np.random.normal(0, 5))
-            a  = float(np.random.uniform(0, 0.6))
-            r  = run_escalation(t, p, a, profile["latency_ms"],
-                                t * 0.8, profile["reliability"],
-                                device_type, threshold, False)
-            al = allocate_resources(p, r["slice"], r["llm_invoked"], device_type)
-            r.update(al)
-            sim_results.append(r)
+        # Strategy comparison uses deterministic synthetic trials. Stub the LLM
+        # with its local rule-based policy so a dashboard rerun never spends
+        # Groq tokens on 50 background evaluation samples.
+        from unittest.mock import patch
+        from modules.llm import _rule_based_fallback
+        demo_rng = np.random.default_rng(RANDOM_SEED)
+        with patch("modules.escalation.invoke_llm", side_effect=_rule_based_fallback):
+            for _ in range(SIMULATION_STEPS):
+                t = float(demo_rng.uniform(SIM_TRAFFIC_MIN, SIM_TRAFFIC_MAX))
+                p = t + float(demo_rng.normal(0, SIM_PREDICTION_ERROR_STD))
+                a = float(demo_rng.uniform(0, SIM_ANOMALY_SCORE_MAX))
+                r = run_escalation(t, p, a, profile["latency_ms"],
+                                   t * BANDWIDTH_TRAFFIC_RATIO, profile["reliability"],
+                                   device_type, threshold, False)
+                al = allocate_resources(p, r["slice"], r["llm_invoked"], device_type)
+                r.update(al)
+                sim_results.append(r)
+        st.caption("Strategy comparison uses synthetic trials and local fallback decisions; it does not make background Groq API calls.")
 
         comparison = compare_strategies(sim_results)
         st.plotly_chart(fig_cost_comparison(comparison), use_container_width=True)
