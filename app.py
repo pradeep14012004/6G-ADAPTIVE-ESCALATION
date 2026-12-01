@@ -38,7 +38,7 @@ from config import (
     APP_FAILURE_SURGERY_BANDWIDTH_MBPS, APP_FAILURE_EMERGENCY_PUBLISH_MS,
     APP_FAILURE_FLOOD_PUBLISH_MS, APP_FAILURE_ICU_PUBLISH_MS,
     APP_FAILURE_SURGERY_PUBLISH_MS, ANOMALY_SCORE_DISPLAY_THRESHOLD,
-    APP_ANOMALY_SAMPLE_MAX,
+    APP_ANOMALY_SAMPLE_MAX, ANOMALY_SCORE_VERSION,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -67,7 +67,10 @@ def load_models():
     iso  = load_isolation_forest()
     try:
         with open(THRESHOLD_PATH) as f:
-            tau = json.load(f)["optimal_threshold"]
+            threshold_data = json.load(f)
+        tau = (threshold_data["optimal_threshold"]
+               if threshold_data.get("score_version") == ANOMALY_SCORE_VERSION
+               else DEFAULT_THRESHOLD)
     except Exception:
         tau = DEFAULT_THRESHOLD
     return lstm, iso, tau
@@ -171,10 +174,21 @@ with tab1:
                 from modules.confidence import escalation_score
                 X_feat = df[feat_cols].values
                 a_sc   = batch_scores(load_isolation_forest(), X_feat)
-                traffic = df["traffic_mbps"].values
-                pe     = np.clip(np.abs(np.diff(traffic, prepend=traffic[0])) / (traffic.max() + 1e-8), 0, 1)
-                qr     = np.clip(df["packet_loss"].values if "packet_loss" in df.columns else np.zeros(len(df)), 0, 1)
-                esc_sc = np.array([escalation_score(pe[i], a_sc[i], qr[i]) for i in range(len(df))])
+                # The pipeline DataFrame is scaled. Reconstruct raw units for
+                # error/QoS threshold calibration; Isolation Forest stays scaled.
+                df_raw = df.copy()
+                df_raw[FEATURE_COLS] = scaler.inverse_transform(df[FEATURE_COLS])
+                traffic = df_raw["traffic_mbps"].values
+                pe = np.clip(np.abs(np.diff(traffic, prepend=traffic[0])) /
+                             np.maximum(np.abs(traffic), 1.0), 0, 1)
+                qr = np.array([
+                    compute_qos_risk(row.device_type, row.latency_ms,
+                                      row.bandwidth_mbps, row.reliability)
+                    for row in df_raw.itertuples()
+                ])
+                esc_sc = np.array([
+                    escalation_score(pe[i], a_sc[i], qr[i]) for i in range(len(df))
+                ])
                 y_true = df["anomaly_label"].values
                 from sklearn.metrics import f1_score
                 best_tau, best_f1 = DEFAULT_THRESHOLD, 0
@@ -184,7 +198,8 @@ with tab1:
                         best_f1, best_tau = f1, float(tau_c)
                 THRESHOLD_PATH.parent.mkdir(parents=True, exist_ok=True)
                 with open(THRESHOLD_PATH, "w") as fp:
-                    json.dump({"optimal_threshold": best_tau, "f1": best_f1}, fp)
+                    json.dump({"optimal_threshold": best_tau, "f1": best_f1,
+                               "score_version": ANOMALY_SCORE_VERSION}, fp)
             st.success("✅ Models trained! Refresh the page.")
         st.stop()
 
