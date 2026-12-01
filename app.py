@@ -39,6 +39,7 @@ from config import (
     APP_FAILURE_FLOOD_PUBLISH_MS, APP_FAILURE_ICU_PUBLISH_MS,
     APP_FAILURE_SURGERY_PUBLISH_MS, ANOMALY_SCORE_DISPLAY_THRESHOLD,
     APP_ANOMALY_SAMPLE_MAX, ANOMALY_SCORE_VERSION,
+    THRESHOLD_SEARCH_LOW, THRESHOLD_SEARCH_HIGH, THRESHOLD_STEPS,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -92,6 +93,41 @@ def inverse_scale_traffic(values):
     values = np.asarray(values, dtype=float)
     return (values - scaler.min_[feature_index]) / scaler.scale_[feature_index]
 
+
+
+def calibrate_escalation_threshold(df_scaled, scaler, iso_model):
+    """Calibrate the escalation threshold using raw-unit prediction/QoS features."""
+    from modules.anomaly_detector import batch_scores
+    from sklearn.metrics import f1_score
+
+    feature_columns = [column for column in FEATURE_COLS if column in df_scaled.columns]
+    anomaly_scores = batch_scores(iso_model, df_scaled[feature_columns].values)
+    df_raw = df_scaled.copy()
+    df_raw[FEATURE_COLS] = scaler.inverse_transform(df_scaled[FEATURE_COLS])
+    traffic = df_raw["traffic_mbps"].values
+    prediction_error = np.clip(
+        np.abs(np.diff(traffic, prepend=traffic[0])) / np.maximum(np.abs(traffic), 1.0),
+        0, 1,
+    )
+    qos_risk = np.array([
+        compute_qos_risk(row.device_type, row.latency_ms, row.bandwidth_mbps, row.reliability)
+        for row in df_raw.itertuples()
+    ])
+    scores = np.array([
+        escalation_score(prediction_error[i], anomaly_scores[i], qos_risk[i])
+        for i in range(len(df_scaled))
+    ])
+    labels = df_scaled["anomaly_label"].values
+    best_threshold, best_f1 = DEFAULT_THRESHOLD, 0.0
+    for candidate in np.linspace(THRESHOLD_SEARCH_LOW, THRESHOLD_SEARCH_HIGH, THRESHOLD_STEPS):
+        candidate_f1 = f1_score(labels, (scores > candidate).astype(int), zero_division=0)
+        if candidate_f1 > best_f1:
+            best_f1, best_threshold = float(candidate_f1), float(candidate)
+    THRESHOLD_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(THRESHOLD_PATH, "w") as handle:
+        json.dump({"optimal_threshold": best_threshold, "f1": best_f1,
+                   "score_version": ANOMALY_SCORE_VERSION}, handle)
+    return best_threshold, best_f1
 
 # ── Sidebar ────────────────────────────────────────────────────────────────
 
@@ -168,38 +204,8 @@ with tab1:
                 model, _ = train_lstm(X_tr[:val_split], y_tr[:val_split],
                                       X_tr[val_split:], y_tr[val_split:])
                 feat_cols = [c for c in FEATURE_COLS if c in df.columns]
-                train_isolation_forest(df[feat_cols].values)
-
-                from modules.anomaly_detector import batch_scores
-                from modules.confidence import escalation_score
-                X_feat = df[feat_cols].values
-                a_sc   = batch_scores(load_isolation_forest(), X_feat)
-                # The pipeline DataFrame is scaled. Reconstruct raw units for
-                # error/QoS threshold calibration; Isolation Forest stays scaled.
-                df_raw = df.copy()
-                df_raw[FEATURE_COLS] = scaler.inverse_transform(df[FEATURE_COLS])
-                traffic = df_raw["traffic_mbps"].values
-                pe = np.clip(np.abs(np.diff(traffic, prepend=traffic[0])) /
-                             np.maximum(np.abs(traffic), 1.0), 0, 1)
-                qr = np.array([
-                    compute_qos_risk(row.device_type, row.latency_ms,
-                                      row.bandwidth_mbps, row.reliability)
-                    for row in df_raw.itertuples()
-                ])
-                esc_sc = np.array([
-                    escalation_score(pe[i], a_sc[i], qr[i]) for i in range(len(df))
-                ])
-                y_true = df["anomaly_label"].values
-                from sklearn.metrics import f1_score
-                best_tau, best_f1 = DEFAULT_THRESHOLD, 0
-                for tau_c in np.linspace(0.4, 0.95, 56):
-                    f1 = f1_score(y_true, (esc_sc > tau_c).astype(int), zero_division=0)
-                    if f1 > best_f1:
-                        best_f1, best_tau = f1, float(tau_c)
-                THRESHOLD_PATH.parent.mkdir(parents=True, exist_ok=True)
-                with open(THRESHOLD_PATH, "w") as fp:
-                    json.dump({"optimal_threshold": best_tau, "f1": best_f1,
-                               "score_version": ANOMALY_SCORE_VERSION}, fp)
+                iso_model = train_isolation_forest(df[feat_cols].values)
+                best_tau, best_f1 = calibrate_escalation_threshold(df, scaler, iso_model)
             st.success("✅ Models trained! Refresh the page.")
         st.stop()
 
@@ -211,6 +217,23 @@ with tab1:
     feat_cols = []
     try:
         df_demo = get_demo_data()
+        threshold_is_current = False
+        try:
+            with open(THRESHOLD_PATH) as threshold_file:
+                threshold_is_current = (
+                    json.load(threshold_file).get("score_version") == ANOMALY_SCORE_VERSION
+                )
+        except (OSError, ValueError, TypeError):
+            threshold_is_current = False
+        if not threshold_is_current:
+            st.warning("The saved escalation threshold predates the current anomaly-score calibration.")
+            if st.button("Recalibrate escalation threshold"):
+                with st.spinner("Recalibrating threshold on raw traffic and QoS values…"):
+                    scaler = joblib.load(SCALER_PATH)
+                    best_tau, best_f1 = calibrate_escalation_threshold(df_demo, scaler, iso_clf)
+                st.success(f"Threshold recalibrated: τ={best_tau:.3f}, F1={best_f1:.3f}.")
+                st.cache_resource.clear()
+                st.rerun()
         feat_cols = [c for c in FEATURE_COLS if c in df_demo.columns]
         traffic_series_scaled = df_demo["traffic_mbps"].values
         seed_window = traffic_series_scaled[-SEQ_LEN:]
