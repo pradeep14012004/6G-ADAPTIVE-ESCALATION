@@ -5,7 +5,8 @@ Flow: telemetry → LSTM → IsolationForest → PolicyEngine → NetworkManager
 import json
 import threading
 import time
-import numpy as np\nimport joblib
+import numpy as np
+import joblib
 import paho.mqtt.client as mqtt
 
 from modules.sim_state          import sim_state
@@ -22,7 +23,8 @@ from modules.storage            import (
 )
 from config import (
     SEQ_LEN, DEFAULT_THRESHOLD,
-    MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT, SCALER_PATH,\n    FEATURE_COLS, BANDWIDTH_TRAFFIC_RATIO,
+    MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT, SCALER_PATH,
+    FEATURE_COLS, BANDWIDTH_TRAFFIC_RATIO,
 )
 
 BROKER   = MQTT_BROKER
@@ -31,7 +33,8 @@ TOPIC    = "hospital/device/#"
 
 _lstm = None
 _iso  = None
-_tau  = DEFAULT_THRESHOLD\n_scaler = None
+_tau  = DEFAULT_THRESHOLD
+_scaler = None
 
 REQUIRED = {"device_id", "device_type", "bandwidth", "latency", "packet_loss", "signal_strength"}
 
@@ -81,11 +84,15 @@ def _process(telemetry: dict):
 
     # ── LSTM prediction ────────────────────────────────────────────────────
     bw_window = np.array([s["bandwidth"] for s in history], dtype=float)
-    traffic_index = FEATURE_COLS.index("traffic_mbps")\n    bw_window_scaled = bw_window[-SEQ_LEN:] * _scaler.scale_[traffic_index] + _scaler.min_[traffic_index]\n    predicted_scaled = predict_next(_lstm, bw_window_scaled)\n    predicted = float((predicted_scaled - _scaler.min_[traffic_index]) / _scaler.scale_[traffic_index])
+    traffic_index = FEATURE_COLS.index("traffic_mbps")
+    bw_window_scaled = bw_window[-SEQ_LEN:] * _scaler.scale_[traffic_index] + _scaler.min_[traffic_index]
+    predicted_scaled = predict_next(_lstm, bw_window_scaled)
+    predicted = float((predicted_scaled - _scaler.min_[traffic_index]) / _scaler.scale_[traffic_index])
     save_prediction(did, predicted, bw)
 
     # ── Isolation Forest ───────────────────────────────────────────────────
-    x_feat  = _build_feature_vector(history)
+    x_feat_raw = _build_feature_vector(history)
+    x_feat = _scaler.transform(x_feat_raw.reshape(1, -1))[0]
     a_score = get_anomaly_score(_iso, x_feat)
 
     norm_err = normalise_error(bw, predicted)
@@ -176,8 +183,9 @@ def _on_message(client, userdata, msg):
 
 
 def start(lstm_model, iso_clf, tau: float = DEFAULT_THRESHOLD):
-    global _lstm, _iso, _tau
+    global _lstm, _iso, _tau, _scaler
     _lstm, _iso, _tau = lstm_model, iso_clf, tau
+    _scaler = joblib.load(SCALER_PATH)
     init_db()
 
     def _run():
