@@ -6,7 +6,10 @@ import time
 import threading
 import json
 import paho.mqtt.client as mqtt
-from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,\n                    CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,\n                    CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,\n                    CONTROL_INTERVAL_LOW_MS)
+from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,
+                    CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,
+                    CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,
+                    CONTROL_INTERVAL_LOW_MS)
 
 
 
