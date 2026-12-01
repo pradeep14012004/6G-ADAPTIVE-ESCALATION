@@ -57,6 +57,7 @@ LAMBDA_DECAY = 1.0   # C = exp(-lambda * normalised_error)
 
 # ── Resource allocation ────────────────────────────────────────────────────
 ALPHA_RESOURCE = 1.2   # R = alpha * predicted_traffic
+BANDWIDTH_TRAFFIC_RATIO = 0.8  # estimated available bandwidth as a fraction of offered traffic
 
 # ── QoS weights ───────────────────────────────────────────────────────────
 W1_BW   = 0.4
@@ -104,7 +105,7 @@ MQTT_ANOMALY_ALERT = 0.6   # anomaly score threshold for LLM trigger
 
 # ── Groq LLM ───────────────────────────────────────────────────────────────
 GROQ_API_KEY  = os.getenv("GROQ_API_KEY", "")
-GROQ_MODEL    = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+GROQ_MODEL    = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 GROQ_TIMEOUT  = 30   # seconds
 
 # ── Streamlit UI defaults ──────────────────────────────────────────────────
