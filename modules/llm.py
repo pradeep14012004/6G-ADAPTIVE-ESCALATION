@@ -78,11 +78,15 @@ def invoke_llm(context: dict) -> dict:
         # Extract JSON even if model wraps it in markdown
         if "```" in raw:
             raw = raw.split("```")[1].lstrip("json").strip()
-        return json.loads(raw)
+        result = json.loads(raw)
+        result["_source"] = f"Groq ({GROQ_MODEL})"
+        return result
 
     except Exception as exc:
-        # Graceful fallback — never crash the pipeline
-        return _rule_based_fallback(context, str(exc))
+        # Graceful fallback — never crash the pipeline; identify it in the UI.
+        result = _rule_based_fallback(context, str(exc))
+        result["_source"] = "Rule-based fallback (Groq call/parse failed)"
+        return result
 
 
 def _rule_based_fallback(context: dict, reason: str = "") -> dict:
