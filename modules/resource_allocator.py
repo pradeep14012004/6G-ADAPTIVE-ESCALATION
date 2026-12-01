@@ -6,7 +6,8 @@ Dynamic resource allocation based on predicted traffic and slice recommendation.
 import numpy as np
 from config import (ALPHA_RESOURCE, QOS_PROFILES, RESOURCE_MIN_PROFILE_FACTOR,
     RESOURCE_MAX_PROFILE_FACTOR, RESOURCE_MIN_LATENCY_FACTOR,
-    RESOURCE_MAX_LATENCY_FACTOR, NETWORK_CAPACITY_MBPS, ALLOWED_PRIORITIES)
+    RESOURCE_MAX_LATENCY_FACTOR, NETWORK_CAPACITY_MBPS, ALLOWED_PRIORITIES,
+    DEVICE_SLICE_MAP, SLICE_CAPACITIES_MBPS)
 
 
 def allocate_resources(
@@ -24,7 +25,8 @@ def allocate_resources(
     if llm_invoked:
         bandwidth = float(np.clip(slice_rec.get("bandwidth", profile["bandwidth_mbps"]),
             RESOURCE_MIN_PROFILE_FACTOR * profile["bandwidth_mbps"],
-            min(RESOURCE_MAX_PROFILE_FACTOR * profile["bandwidth_mbps"], NETWORK_CAPACITY_MBPS)))
+            min(RESOURCE_MAX_PROFILE_FACTOR * profile["bandwidth_mbps"],
+                NETWORK_CAPACITY_MBPS, SLICE_CAPACITIES_MBPS[DEVICE_SLICE_MAP[device_type]])))
         latency = float(np.clip(slice_rec.get("latency", profile["latency_ms"]),
             RESOURCE_MIN_LATENCY_FACTOR * profile["latency_ms"],
             RESOURCE_MAX_LATENCY_FACTOR * profile["latency_ms"]))
@@ -34,7 +36,7 @@ def allocate_resources(
         bandwidth = float(np.clip(ALPHA_RESOURCE * predicted_traffic,
                                   profile["bandwidth_mbps"] * RESOURCE_MIN_PROFILE_FACTOR,
                                   min(profile["bandwidth_mbps"] * RESOURCE_MAX_PROFILE_FACTOR,
-                                      NETWORK_CAPACITY_MBPS)))
+                                      NETWORK_CAPACITY_MBPS, SLICE_CAPACITIES_MBPS[DEVICE_SLICE_MAP[device_type]])))
         latency   = profile["latency_ms"]
         priority  = profile["priority"]
 
