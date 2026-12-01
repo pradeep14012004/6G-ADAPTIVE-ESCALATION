@@ -27,6 +27,8 @@ from config import (
     DEFAULT_THRESHOLD, DEFAULT_DEVICE, DEFAULT_TRAFFIC,
     DEFAULT_PRED_WIN, DEFAULT_EMERGENCY, QOS_PROFILES, SEQ_LEN,
     BANDWIDTH_TRAFFIC_RATIO, RANDOM_SEED,
+    SIMULATION_STEPS, SIM_TRAFFIC_MIN, SIM_TRAFFIC_MAX,
+    SIM_PREDICTION_ERROR_STD, SIM_ANOMALY_SCORE_MAX,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
