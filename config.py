@@ -58,6 +58,11 @@ LAMBDA_DECAY = 1.0   # C = exp(-lambda * normalised_error)
 # ── Resource allocation ────────────────────────────────────────────────────
 ALPHA_RESOURCE = 1.2   # R = alpha * predicted_traffic
 BANDWIDTH_TRAFFIC_RATIO = 0.8  # estimated available bandwidth as a fraction of offered traffic
+SIMULATION_STEPS = 50
+SIM_TRAFFIC_MIN = 20.0
+SIM_TRAFFIC_MAX = 150.0
+SIM_PREDICTION_ERROR_STD = 5.0
+SIM_ANOMALY_SCORE_MAX = 0.6
 
 # ── QoS weights ───────────────────────────────────────────────────────────
 W1_BW   = 0.4
