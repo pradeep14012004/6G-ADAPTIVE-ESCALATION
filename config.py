@@ -234,3 +234,7 @@ LLM_FALLBACK_HIGH_LATENCY_MS = 3.0
 LLM_FALLBACK_STANDARD_LATENCY_MS = 10.0
 LLM_MAX_RESPONSE_TOKENS = 256
 LLM_TEMPERATURE = 0.1
+
+IF_SCORE_TEMPERATURE = 0.10
+APP_ANOMALY_SAMPLE_MAX = 200
+ALLOWED_SLICE_NAMES = ('URLLC', 'eMBB', 'mMTC', 'Emergency', 'High-Priority', 'Standard', 'Remote Surgery', 'ICU Monitoring', 'Wearable Devices', 'Emergency Ambulance')
