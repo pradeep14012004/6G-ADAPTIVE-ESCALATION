@@ -5,9 +5,9 @@ SQLite persistence for telemetry, predictions, anomalies, actions, llm_calls.
 import sqlite3
 import threading
 import time
-from pathlib import Path
+from config import DATA_DIR
 
-DB_PATH = Path("data/network.db")
+DB_PATH = DATA_DIR / "network.db"
 _lock   = threading.Lock()
 
 
