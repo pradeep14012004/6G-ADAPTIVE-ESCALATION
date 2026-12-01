@@ -144,11 +144,13 @@ def _process(telemetry: dict):
         }
         try:
             llm_response = invoke_llm(context)
-            allocation   = {
-                "allocated_bandwidth": llm_response.get("bandwidth", allocation["allocated_bandwidth"]),
-                "allocated_latency":   llm_response.get("latency",   allocation["allocated_latency"]),
-                "priority":            llm_response.get("priority",  allocation["priority"]),
-            }
+            # Never let an LLM recommendation undo a deterministic safety isolation.
+            if policy["action"] != "ISOLATE_DEVICE":
+                allocation = {
+                    "allocated_bandwidth": llm_response.get("bandwidth", allocation["allocated_bandwidth"]),
+                    "allocated_latency": llm_response.get("latency", allocation["allocated_latency"]),
+                    "priority": llm_response.get("priority", allocation["priority"]),
+                }
             save_llm_call(did, llm_response)
             sim_state.add_event(
                 f"🤖 LLM {did} → {llm_response.get('slice','?')} "
