@@ -111,7 +111,8 @@ with st.sidebar:
     threshold = st.slider(
         "τ Escalation Threshold", 0.40, 0.95, DEFAULT_THRESHOLD, 0.01
     )
-    emergency = st.toggle("🚨 Emergency Mode", value=DEFAULT_EMERGENCY)
+    emergency = st.toggle("🚨 Emergency Mode (manual escalation override)", value=DEFAULT_EMERGENCY)
+    st.caption("When enabled, the selected scenario is deliberately escalated for demonstration.")
 
     st.markdown("---")
     st.markdown("**QoS Requirements**")
@@ -208,6 +209,10 @@ with tab1:
         predicted_now = traffic_input
         traffic_series = np.full(SEQ_LEN, traffic_input, dtype=float)
         pred_series = np.full(pred_window, traffic_input, dtype=float)
+
+    if df_demo is None:
+        st.error("Framework analysis cannot continue without the preprocessed dataset and saved scaler.")
+        st.stop()
 
     try:
         x_feat  = df_demo[feat_cols].values[-1]
