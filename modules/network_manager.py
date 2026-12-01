@@ -9,7 +9,7 @@ import paho.mqtt.client as mqtt
 from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,
                     CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,
                     CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,
-                    CONTROL_INTERVAL_LOW_MS)
+                    CONTROL_INTERVAL_LOW_MS, DEVICE_USAGE_TTL_SECONDS)
 
 
 
@@ -29,7 +29,7 @@ DEVICE_TYPE_TO_SLICE = {
 
 _lock    = threading.Lock()
 _history: list[dict] = []
-_device_usage: dict[str, tuple[str, float]] = {}
+_device_usage: dict[str, tuple[str, float, float]] = {}
 _client: mqtt.Client | None = None
 
 
@@ -52,14 +52,20 @@ def update_usage(device_type: str, bandwidth: float, device_id: str | None = Non
         if device_id is None:
             SLICES[slice_name]["used"] = max(0.0,float(bandwidth))
             return
-        _device_usage[device_id]=(slice_name,max(0.0,float(bandwidth)))
-        SLICES[slice_name]["used"]=sum(v for s,v in _device_usage.values() if s==slice_name)
+        _device_usage[device_id]=(slice_name,max(0.0,float(bandwidth)),time.monotonic())
+        _prune_stale_usage_locked()
+        SLICES[slice_name]["used"]=sum(v for s,v,_ in _device_usage.values() if s==slice_name)
+def _prune_stale_usage_locked():
+    cutoff=time.monotonic()-DEVICE_USAGE_TTL_SECONDS
+    stale=[device_id for device_id,(_,_,seen) in _device_usage.items() if seen<cutoff]
+    for device_id in stale: _device_usage.pop(device_id,None)
+    for slice_name in SLICES:
+        SLICES[slice_name]["used"]=sum(v for assigned,v,_ in _device_usage.values() if assigned==slice_name)
+
 def remove_device_usage(device_id):
     with _lock:
-        previous=_device_usage.pop(device_id,None)
-        if previous:
-            s=previous[0]
-            SLICES[s]["used"]=sum(v for key,v in _device_usage.values() if key==s)
+        _device_usage.pop(device_id,None)
+        _prune_stale_usage_locked()
 def reset_usage():
     with _lock:
         _device_usage.clear()
@@ -68,11 +74,13 @@ def reset_usage():
 
 def get_slice_state() -> dict:
     with _lock:
+        _prune_stale_usage_locked()
         return {k: dict(v) for k, v in SLICES.items()}
 
 
 def get_total_usage() -> float:
     with _lock:
+        _prune_stale_usage_locked()
         return sum(s["used"] for s in SLICES.values())
 
 
