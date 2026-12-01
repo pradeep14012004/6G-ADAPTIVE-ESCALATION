@@ -238,3 +238,5 @@ LLM_TEMPERATURE = 0.1
 IF_SCORE_TEMPERATURE = 0.10
 APP_ANOMALY_SAMPLE_MAX = 200
 ALLOWED_SLICE_NAMES = ('URLLC', 'eMBB', 'mMTC', 'Emergency', 'High-Priority', 'Standard', 'Remote Surgery', 'ICU Monitoring', 'Wearable Devices', 'Emergency Ambulance')
+
+ANOMALY_SCORE_VERSION = 2
