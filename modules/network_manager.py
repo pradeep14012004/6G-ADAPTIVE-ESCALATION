@@ -9,7 +9,8 @@ import paho.mqtt.client as mqtt
 from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,
                     CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,
                     CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,
-                    CONTROL_INTERVAL_LOW_MS, DEVICE_USAGE_TTL_SECONDS, DEVICE_SLICE_MAP)
+                    CONTROL_INTERVAL_LOW_MS, DEVICE_USAGE_TTL_SECONDS, DEVICE_SLICE_MAP,
+                    NETWORK_PRIORITY_LEVELS)
 
 
 
@@ -132,11 +133,11 @@ def apply_allocation(device_id: str, device_type: str, allocation: dict, reason:
     priority = allocation.get("priority", "")
     if priority in ("Critical", "High"):
         cmd["publish_interval"] = CONTROL_INTERVAL_CRITICAL_MS    # faster publish = higher priority
-        cmd["priority"]         = 10 if priority == "Critical" else 8
+        cmd["priority"]         = NETWORK_PRIORITY_LEVELS[priority]
     elif priority == "Low":
         cmd["publish_interval"] = CONTROL_INTERVAL_LOW_MS
         cmd["throttle"]         = True
-        cmd["priority"]         = 2
+        cmd["priority"]         = NETWORK_PRIORITY_LEVELS[priority]
     elif priority == "Medium":
         cmd["publish_interval"] = CONTROL_INTERVAL_MEDIUM_MS
 
