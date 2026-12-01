@@ -54,11 +54,11 @@ def _build_feature_vector(history: list[dict]) -> np.ndarray:
     is_peak     = float(8 <= now.tm_hour <= 20)
 
     roll6_mean = float(traffic[-6:].mean()) if len(traffic)>=6 else float(traffic.mean())
-    roll6_std = float(traffic[-6:].std()) if len(traffic)>=6 else 0.0
+    roll6_std = float(traffic[-6:].std(ddof=1)) if len(traffic)>=6 else 0.0
     roll12_mean = float(traffic[-12:].mean()) if len(traffic)>=12 else float(traffic.mean())
-    roll12_std = float(traffic[-12:].std()) if len(traffic)>=12 else 0.0
+    roll12_std = float(traffic[-12:].std(ddof=1)) if len(traffic)>=12 else 0.0
     roll24_mean = float(traffic[-24:].mean()) if len(traffic)>=24 else float(traffic.mean())
-    roll24_std = float(traffic[-24:].std()) if len(traffic)>=24 else 0.0
+    roll24_std = float(traffic[-24:].std(ddof=1)) if len(traffic)>=24 else 0.0
     diff1 = float(traffic[-1]-traffic[-2]) if len(traffic)>=2 else 0.0
     diff2 = float((traffic[-1]-traffic[-2])-(traffic[-2]-traffic[-3])) if len(traffic)>=3 else 0.0
     return np.array([traffic[-1],lat[-1],bw[-1],pl[-1],
