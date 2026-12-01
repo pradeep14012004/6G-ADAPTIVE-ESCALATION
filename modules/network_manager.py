@@ -9,7 +9,7 @@ import paho.mqtt.client as mqtt
 from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,
                     CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,
                     CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,
-                    CONTROL_INTERVAL_LOW_MS, DEVICE_USAGE_TTL_SECONDS)
+                    CONTROL_INTERVAL_LOW_MS, DEVICE_USAGE_TTL_SECONDS, DEVICE_SLICE_MAP)
 
 
 
@@ -20,12 +20,7 @@ SLICES = {
     "mMTC":  {"capacity": SLICE_CAPACITIES_MBPS["mMTC"], "used": 0.0},   # Massive Machine Type (Wearables)
 }
 
-DEVICE_TYPE_TO_SLICE = {
-    "Remote Surgery":      "URLLC",
-    "Emergency Ambulance": "URLLC",
-    "ICU Monitoring":      "eMBB",
-    "Wearable Devices":    "mMTC",
-}
+DEVICE_TYPE_TO_SLICE = DEVICE_SLICE_MAP
 
 _lock    = threading.Lock()
 _history: list[dict] = []
