@@ -29,8 +29,7 @@ def _eval(device_id="ICU_01", device_type="ICU Monitoring", priority=8,
 
 
 def _reset_slices():
-    for s in network_manager.SLICES.values():
-        s["used"] = 0.0
+    network_manager.reset_usage()
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -139,6 +138,16 @@ class TestAnomalyIsolation:
 
 
 # ══════════════════════════════════════════════════════════════════════════
+    def test_anomaly_isolation_has_precedence_over_congestion_escalation(self):
+        _isolated.clear()
+        r = policy_engine.evaluate(
+            device_id="ICU_PRIORITY", device_type="ICU Monitoring", priority=8,
+            bandwidth=20.0, latency=2.0, predicted_bw=21.0,
+            anomaly_score=0.9, esc_score=0.99, congested=True, total_usage=280.0,
+        )
+        assert r["action"] == "ISOLATE_DEVICE"
+        assert r["allocation"]["priority"] == "Low"
+
 # LLM Invocation Tests
 # ══════════════════════════════════════════════════════════════════════════
 
@@ -219,10 +228,17 @@ class TestNetworkManager:
         assert network_manager.SLICES["mMTC"]["used"] == 5.0
 
     def test_total_usage_sum(self):
-        network_manager.update_usage("ICU Monitoring",   30.0)
-        network_manager.update_usage("Remote Surgery",   50.0)
+        network_manager.update_usage("ICU Monitoring", 30.0)
+        network_manager.update_usage("Remote Surgery", 50.0)
         network_manager.update_usage("Wearable Devices", 10.0)
         assert network_manager.get_total_usage() == 90.0
+
+    def test_usage_aggregates_all_devices_in_same_slice(self):
+        network_manager.update_usage("ICU Monitoring", 20.0, "ICU_A")
+        network_manager.update_usage("ICU Monitoring", 30.0, "ICU_B")
+        assert network_manager.get_slice_state()["eMBB"]["used"] == 50.0
+        network_manager.update_usage("ICU Monitoring", 10.0, "ICU_A")
+        assert network_manager.get_slice_state()["eMBB"]["used"] == 40.0
 
     def test_not_congested_below_threshold(self):
         network_manager.update_usage("ICU Monitoring", 10.0)
