@@ -36,7 +36,7 @@ def evaluate(
 ) -> dict:
     import time
     profile     = QOS_PROFILES.get(device_type, QOS_PROFILES["ICU Monitoring"])
-    utilization = total_usage / network_capacity
+    utilization = total_usage / max(float(network_capacity), 1e-9)
 
     action     = "NO_ACTION"
     severity   = "LOW"
@@ -64,12 +64,22 @@ def evaluate(
             return {"action": action, "severity": severity, "reason": reason,
                     "invoke_llm": False, "allocation": allocation}
 
+    # Anomaly isolation has precedence over all lower-priority allocation rules.
+    if anomaly_score > ANOMALY_THRESH:
+        _isolated[device_id] = time.time()
+        action, severity = "ISOLATE_DEVICE", "CRITICAL"
+        reason = f"Anomaly score {anomaly_score:.3f} on {device_id} — isolating"
+        invoke_llm = True
+        allocation = {"allocated_bandwidth": max(profile["bandwidth_mbps"] * ISOLATION_BANDWIDTH_FACTOR, POLICY_ISOLATION_MIN_BANDWIDTH_MBPS),
+                      "allocated_latency": profile["latency_ms"] * ISOLATION_LATENCY_FACTOR,
+                      "priority": "Low"}
     # ── Rule 1: Emergency device ───────────────────────────────────────────
-    if device_type == "Emergency Ambulance" and bandwidth > AMBULANCE_BURST_THRESHOLD_MBPS:
+    elif device_type == "Emergency Ambulance" and bandwidth > AMBULANCE_BURST_THRESHOLD_MBPS:
         action     = "RESERVE_CAPACITY"
         severity   = "CRITICAL"
         reason     = "Ambulance emergency burst — reserving URLLC capacity"
-        allocation = {"allocated_bandwidth": 100.0, "allocated_latency": 2.0, "priority": "Critical"}
+        allocation = {"allocated_bandwidth": POLICY_AMBULANCE_ALLOCATION_MBPS,
+                      "allocated_latency": POLICY_AMBULANCE_LATENCY_MS, "priority": "Critical"}
 
     # ── Rule 2: Surgery traffic rising ────────────────────────────────────
     elif device_type == "Remote Surgery" and predicted_bw > bandwidth * SURGERY_GROWTH_FACTOR:
@@ -77,14 +87,15 @@ def evaluate(
         severity   = "HIGH"
         reason     = f"Surgery traffic rising to {predicted_bw:.1f} Mbps — pre-allocating"
         allocation = {"allocated_bandwidth": min(predicted_bw * SURGERY_RESERVATION_FACTOR, SURGERY_MAX_BANDWIDTH_MBPS),
-                      "allocated_latency": 1.0, "priority": "Critical"}
+                      "allocated_latency": POLICY_SURGERY_LATENCY_MS, "priority": "Critical"}
 
     # ── Rule 3: ICU latency spike ─────────────────────────────────────────
     elif device_type == "ICU Monitoring" and latency > ICU_LATENCY_THRESHOLD_MS:
         action     = "INCREASE_PRIORITY"
         severity   = "HIGH"
         reason     = f"ICU latency {latency:.1f}ms exceeds configured ICU latency threshold"
-        allocation = {"allocated_bandwidth": 80.0, "allocated_latency": 5.0, "priority": "High"}
+        allocation = {"allocated_bandwidth": POLICY_ICU_ALLOCATION_MBPS,
+                      "allocated_latency": POLICY_ICU_ALLOCATION_LATENCY_MS, "priority": "High"}
 
     # ── Rule 4: Network congested — throttle wearables ────────────────────
     elif congested and device_type == "Wearable Devices":
@@ -92,24 +103,10 @@ def evaluate(
         severity   = "MEDIUM"
         reason     = f"Network at {utilization*100:.0f}% — throttling wearables"
         allocation = {"allocated_bandwidth": min(bandwidth * WEARABLE_THROTTLE_FACTOR, WEARABLE_MAX_BANDWIDTH_MBPS),
-                      "allocated_latency": 40.0, "priority": "Low"}
-
-    # ── Rule 5: Anomaly — isolate device, call LLM immediately ────────────
-    elif anomaly_score > ANOMALY_THRESH:
-        _isolated[device_id] = time.time()
-        action     = "ISOLATE_DEVICE"
-        severity   = "CRITICAL"
-        reason     = f"Anomaly score {anomaly_score:.3f} on {device_id} — isolating"
-        invoke_llm = True   # always call LLM for anomalies
-        # Cap bandwidth to 20% of normal, slow publish, drop priority
-        allocation = {
-            "allocated_bandwidth": max(profile["bandwidth_mbps"] * ISOLATION_BANDWIDTH_FACTOR, 1.0),
-            "allocated_latency":   profile["latency_ms"] * 2,
-            "priority":            "Low",
-        }
+                      "allocated_latency": POLICY_WEARABLE_LATENCY_MS, "priority": "Low"}
 
     # ── Rule 6: Escalate to LLM — high esc + congestion ──────────────────
-    if esc_score > LLM_THRESHOLD and congested and priority >= 6:
+    if action != "ISOLATE_DEVICE" and esc_score > LLM_THRESHOLD and congested and priority >= 6:
         invoke_llm = True
         action     = "LLM_ESCALATION"
         severity   = "CRITICAL"
