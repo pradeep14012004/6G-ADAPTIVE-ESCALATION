@@ -10,6 +10,7 @@ import pytest
 from unittest.mock import patch
 
 from modules import policy_engine, network_manager
+from modules.resource_allocator import allocate_resources
 from modules.policy_engine import _isolated
 
 
