@@ -1,7 +1,8 @@
 import threading
 from collections import deque
 
-WINDOW = 20
+from config import SEQ_LEN
+WINDOW = SEQ_LEN
 
 class SimState:
     def __init__(self):
