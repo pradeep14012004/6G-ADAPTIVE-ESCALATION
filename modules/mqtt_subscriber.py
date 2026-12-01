@@ -10,7 +10,9 @@ import joblib
 import paho.mqtt.client as mqtt
 
 from modules.sim_state          import sim_state
-from modules.confidence         import normalise_error, escalation_score
+from modules.confidence         import normalise_error, confidence_score, escalation_score
+from modules.intent             import compute_qos_risk
+from modules.qos                import compute_qos
 from modules.anomaly_detector   import get_anomaly_score
 from modules.predictor          import predict_next
 from modules.llm                import invoke_llm
@@ -95,7 +97,7 @@ def _process(telemetry: dict):
     predicted_scaled = predict_next(_lstm, traffic_window_scaled)
     predicted = float((predicted_scaled - _scaler.min_[traffic_index]) / _scaler.scale_[traffic_index])
     actual_traffic = float(bw / BANDWIDTH_TRAFFIC_RATIO)
-    save_prediction(did, predicted, bw)
+    save_prediction(did, predicted, actual_traffic)
 
     # ── Isolation Forest ───────────────────────────────────────────────────
     x_feat_raw = _build_feature_vector(history)
@@ -103,8 +105,11 @@ def _process(telemetry: dict):
     a_score = get_anomaly_score(_iso, x_feat)
 
     norm_err = normalise_error(actual_traffic, predicted)
-    qos_risk = float(np.clip(telemetry["packet_loss"] * 10, 0, 1))
-    esc      = escalation_score(norm_err, a_score, qos_risk)
+    reliability = float(np.clip(100.0 - telemetry["packet_loss"] * 10.0, 90.0, 100.0))
+    qos_risk = compute_qos_risk(dtype, telemetry["latency"], bw, reliability)
+    qos_score = compute_qos(bw, reliability, telemetry["latency"], dtype)
+    confidence = confidence_score(norm_err)
+    esc = escalation_score(norm_err, a_score, qos_risk)
 
     if a_score > MQTT_ANOMALY_ALERT:
         save_anomaly(did, a_score, esc)
@@ -130,11 +135,11 @@ def _process(telemetry: dict):
         context = {
             "device_type": dtype, "traffic_mbps": actual_traffic,
             "predicted_mbps": predicted, "pred_error": norm_err,
-            "confidence": float(np.exp(-norm_err)),
+            "confidence": confidence,
             "anomaly_score": a_score, "escalation_score": esc,
             "latency_ms": telemetry["latency"], "bandwidth_mbps": bw,
-            "reliability": float(np.clip(1 - telemetry["packet_loss"] * 10, 0, 1) * 100),
-            "current_slice": dtype, "qos_score": float(np.clip(1 - qos_risk, 0, 1)),
+            "reliability": reliability,
+            "current_slice": dtype, "qos_score": qos_score,
             "emergency": telemetry["status"] == "EMERGENCY",
         }
         try:
@@ -162,6 +167,8 @@ def _process(telemetry: dict):
     # ── Store enriched state ───────────────────────────────────────────────
     sim_state.update({
         **telemetry,
+        "actual_traffic_mbps": round(actual_traffic, 3),
+        "predicted_traffic_mbps": round(predicted, 3),
         "predicted_bw":        round(predicted, 3),
         "anomaly_score":       round(a_score, 4),
         "escalation_score":    round(esc, 4),
