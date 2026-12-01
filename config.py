@@ -19,7 +19,7 @@ DATA_PATH          = DATA_DIR  / "healthcare_network.csv"
 LSTM_MODEL_PATH    = MODEL_DIR / "lstm_model.keras"
 ISO_FOREST_PATH    = MODEL_DIR / "isolation_forest.pkl"
 SCALER_PATH        = MODEL_DIR / "scaler.pkl"
-THRESHOLD_PATH     = MODEL_DIR / "optimal_threshold.json"
+THRESHOLD_PATH     = MODEL_DIR / "optimal_threshold.json"\nANOMALY_CALIBRATION_PATH = MODEL_DIR / "anomaly_score_bounds.json"
 
 # ── Dataset generation ─────────────────────────────────────────────────────
 N_SAMPLES        = 5000
