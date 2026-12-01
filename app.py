@@ -11,6 +11,7 @@ import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
+import joblib
 
 # ── Page config ────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -25,6 +26,7 @@ from config import (
     LSTM_MODEL_PATH, ISO_FOREST_PATH, SCALER_PATH, THRESHOLD_PATH,
     DEFAULT_THRESHOLD, DEFAULT_DEVICE, DEFAULT_TRAFFIC,
     DEFAULT_PRED_WIN, DEFAULT_EMERGENCY, QOS_PROFILES, SEQ_LEN,
+    BANDWIDTH_TRAFFIC_RATIO, RANDOM_SEED,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -66,6 +68,14 @@ def get_demo_data():
     df = engineer_features(df)
     df, _ = scale_features(df, fit=False)
     return df
+
+
+def inverse_scale_traffic(values):
+    """Convert LSTM traffic values from MinMax-scaled units back to Mbps."""
+    scaler = joblib.load(SCALER_PATH)
+    feature_index = FEATURE_COLS.index("traffic_mbps")
+    values = np.asarray(values, dtype=float)
+    return (values - scaler.min_[feature_index]) / scaler.scale_[feature_index]
 
 
 # ── Sidebar ────────────────────────────────────────────────────────────────
@@ -172,14 +182,18 @@ with tab1:
     try:
         df_demo = get_demo_data()
         feat_cols = [c for c in FEATURE_COLS if c in df_demo.columns]
-        traffic_series = df_demo["traffic_mbps"].values
-        seed_window    = traffic_series[-SEQ_LEN:]
-        pred_series    = predict_horizon(lstm_model, seed_window, pred_window)
-        predicted_now  = float(pred_series[0])
+        traffic_series_scaled = df_demo["traffic_mbps"].values
+        seed_window = traffic_series_scaled[-SEQ_LEN:]
+        pred_series_scaled = predict_horizon(lstm_model, seed_window, pred_window)
+        # Keep model inputs normalized; convert all displayed/decision values to Mbps.
+        traffic_series = inverse_scale_traffic(traffic_series_scaled)
+        pred_series = inverse_scale_traffic(pred_series_scaled)
+        predicted_now = float(pred_series[0])
     except Exception as e:
         st.error(f"Prediction error: {e}")
         predicted_now = traffic_input
-        pred_series   = np.full(pred_window, traffic_input)
+        traffic_series = np.full(SEQ_LEN, traffic_input, dtype=float)
+        pred_series = np.full(pred_window, traffic_input, dtype=float)
 
     try:
         x_feat  = df_demo[feat_cols].values[-1]
@@ -190,10 +204,10 @@ with tab1:
     norm_err  = normalise_error(traffic_input, predicted_now)
     conf      = confidence_score(norm_err)
     qos_risk  = compute_qos_risk(device_type, profile["latency_ms"],
-                                  traffic_input * 0.8, profile["reliability"])
+                                  traffic_input * BANDWIDTH_TRAFFIC_RATIO, profile["reliability"])
     esc       = escalation_score(norm_err, a_score, qos_risk)
     llm_needed = (esc > threshold) or emergency
-    qos_score  = compute_qos(traffic_input * 0.8, profile["reliability"],
+    qos_score  = compute_qos(traffic_input * BANDWIDTH_TRAFFIC_RATIO, profile["reliability"],
                               profile["latency_ms"], device_type)
 
     if run_btn and llm_needed:
@@ -203,7 +217,7 @@ with tab1:
             "predicted_mbps": predicted_now, "pred_error": norm_err,
             "confidence": conf, "anomaly_score": a_score,
             "escalation_score": esc, "latency_ms": profile["latency_ms"],
-            "bandwidth_mbps": traffic_input * 0.8,
+            "bandwidth_mbps": traffic_input * BANDWIDTH_TRAFFIC_RATIO,
             "reliability": profile["reliability"],
             "current_slice": device_type, "qos_score": qos_score,
             "emergency": emergency,
@@ -242,7 +256,7 @@ with tab1:
                                    line=dict(color="#F77F00", dash="dash")))
         fig_t.add_vline(x=0, line_dash="dot", line_color="white")
         fig_t.update_layout(template="plotly_dark", height=320,
-                            xaxis_title="Steps", yaxis_title="Traffic (norm.)")
+                            xaxis_title="Steps", yaxis_title="Traffic (Mbps)")
         st.plotly_chart(fig_t, use_container_width=True)
 
     with col_r:
@@ -266,18 +280,24 @@ with tab1:
     with col_llm:
         st.subheader("🤖 LLM Decision")
         if llm_needed:
-            st.error("### 🔴 LLM INVOKED")
+            st.error("### 🔴 LLM ESCALATION REQUESTED")
+            st.caption(f"Recommendation source: {slice_rec.get('_source', 'Unverified')}")
             st.json(slice_rec)
         else:
             st.success("### 🟢 LLM NOT REQUIRED")
             st.info(f"Using default profile: **{device_type}**")
+            st.caption("Recommendation source: configured QoS profile")
             st.json(slice_rec)
 
     # ── Row 3: QoS Dashboard ──────────────────────────────────────────────
     st.subheader("📊 QoS Dashboard")
-    qos_hist = np.clip(np.random.normal(qos_score, 0.05, 100), 0, 2)
-    bw_hist  = np.clip(np.random.normal(alloc["allocated_bandwidth"], 5, 100), 0, 200)
-    lat_hist = np.clip(np.random.normal(alloc["allocated_latency"], 0.5, 100), 0.1, 50)
+    # These are illustrative synthetic traces around the current allocation,
+    # not measurements from a physical 5G/6G or hospital network.
+    demo_rng = np.random.default_rng(RANDOM_SEED)
+    qos_hist = np.clip(demo_rng.normal(qos_score, 0.05, 100), 0, 2)
+    bw_hist  = np.clip(demo_rng.normal(alloc["allocated_bandwidth"], 5, 100), 0, 200)
+    lat_hist = np.clip(demo_rng.normal(alloc["allocated_latency"], 0.5, 100), 0.1, 50)
+    st.caption("Illustrative synthetic QoS traces; these are not measured network telemetry.")
     st.plotly_chart(
         fig_qos_dashboard(list(range(100)), qos_hist, bw_hist, lat_hist),
         use_container_width=True,
