@@ -6,19 +6,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import paho.mqtt.client as mqtt
 from simulator.devices import MedicalDevice
-from config import MQTT_BROKER, MQTT_PORT
+from config import MQTT_BROKER, MQTT_PORT, DEVICE_ROSTER
 
 BROKER       = MQTT_BROKER
 PORT         = MQTT_PORT
 TOPIC_FMT    = "hospital/device/{}"
 CONTROL_TOPIC = "hospital/control/#"
 
-ROSTER = [
-    ("ICU Monitoring",      5),
-    ("Remote Surgery",      3),
-    ("Emergency Ambulance", 4),
-    ("Wearable Devices",    8),
-]
+ROSTER = list(DEVICE_ROSTER.items())
 
 # Global device registry so control messages can find devices by ID
 _device_registry: dict[str, MedicalDevice] = {}
