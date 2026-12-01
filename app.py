@@ -38,6 +38,7 @@ from config import (
     APP_FAILURE_SURGERY_BANDWIDTH_MBPS, APP_FAILURE_EMERGENCY_PUBLISH_MS,
     APP_FAILURE_FLOOD_PUBLISH_MS, APP_FAILURE_ICU_PUBLISH_MS,
     APP_FAILURE_SURGERY_PUBLISH_MS, ANOMALY_SCORE_DISPLAY_THRESHOLD,
+    APP_ANOMALY_SAMPLE_MAX,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -277,7 +278,7 @@ with tab1:
 
     with col_r:
         st.subheader("🔍 Isolation Forest Scores")
-        sample_n = min(200, len(df_demo))
+        sample_n = min(APP_ANOMALY_SAMPLE_MAX, len(df_demo))
         from modules.anomaly_detector import batch_scores, batch_labels
         a_sc_arr = batch_scores(iso_clf, df_demo[feat_cols].values[-sample_n:])
         a_lb_arr = batch_labels(iso_clf, df_demo[feat_cols].values[-sample_n:])
@@ -488,8 +489,9 @@ with tab2:
             # Device table
             st.subheader("📋 Device Status")
             cols = ["device_id", "device_type", "bandwidth", "latency", "packet_loss", "priority", "status"]
-            for c in ["device_state","predicted_bw","anomaly_score","escalation_score",
-                      "llm_needed","allocated_bandwidth","allocated_latency","policy_action"]:
+            for c in ["device_state","actual_traffic_mbps","predicted_traffic_mbps",
+                      "anomaly_score","escalation_score","llm_needed","llm_invoked",
+                      "llm_source","allocated_bandwidth","allocated_latency","policy_action"]:
                 if c in df.columns: cols.append(c)
             tbl = df[cols].sort_values("priority", ascending=False).reset_index(drop=True)
             st.dataframe(tbl, use_container_width=True, height=300)
@@ -510,7 +512,7 @@ with tab2:
             m1.metric("Devices Throttled",  throttled)
             m2.metric("Devices Recovering", recovering)
             m3.metric("Policy Actions",     len(action_log))
-            m4.metric("LLM Calls",          int(df["llm_needed"].sum()) if "llm_needed" in df.columns else 0)
+            m4.metric("LLM Calls",          int(df["llm_invoked"].sum()) if "llm_invoked" in df.columns else 0)
             if action_log:
                 st.dataframe(pd.DataFrame(action_log), use_container_width=True, height=200)
             st.markdown("---")
