@@ -6,15 +6,15 @@ import time
 import threading
 import json
 import paho.mqtt.client as mqtt
-from config import MQTT_BROKER, MQTT_PORT
+from config import (MQTT_BROKER, MQTT_PORT, NETWORK_CAPACITY_MBPS,\n                    CONGESTION_UTILIZATION, SLICE_CAPACITIES_MBPS,\n                    CONTROL_INTERVAL_CRITICAL_MS, CONTROL_INTERVAL_MEDIUM_MS,\n                    CONTROL_INTERVAL_LOW_MS)
 
-NETWORK_CAPACITY_MBPS = 300.0   # total simulated network capacity
+
 
 # 6G slice definitions
 SLICES = {
-    "URLLC": {"capacity": 200.0, "used": 0.0},   # Ultra-Reliable Low Latency (Surgery, Ambulance)
-    "eMBB":  {"capacity": 200.0, "used": 0.0},   # Enhanced Mobile Broadband (ICU)
-    "mMTC":  {"capacity": 100.0, "used": 0.0},   # Massive Machine Type (Wearables)
+    "URLLC": {"capacity": SLICE_CAPACITIES_MBPS["URLLC"], "used": 0.0},   # Ultra-Reliable Low Latency (Surgery, Ambulance)
+    "eMBB":  {"capacity": SLICE_CAPACITIES_MBPS["eMBB"], "used": 0.0},   # Enhanced Mobile Broadband (ICU)
+    "mMTC":  {"capacity": SLICE_CAPACITIES_MBPS["mMTC"], "used": 0.0},   # Massive Machine Type (Wearables)
 }
 
 DEVICE_TYPE_TO_SLICE = {
@@ -57,7 +57,7 @@ def get_total_usage() -> float:
 
 
 def is_congested() -> bool:
-    return get_total_usage() > NETWORK_CAPACITY_MBPS * 0.85
+    return get_total_usage() > NETWORK_CAPACITY_MBPS * CONGESTION_UTILIZATION
 
 
 # ── Control command dispatcher ─────────────────────────────────────────────
@@ -95,14 +95,14 @@ def apply_allocation(device_id: str, device_type: str, allocation: dict, reason:
 
     priority = allocation.get("priority", "")
     if priority in ("Critical", "High"):
-        cmd["publish_interval"] = 200    # faster publish = higher priority
+        cmd["publish_interval"] = CONTROL_INTERVAL_CRITICAL_MS    # faster publish = higher priority
         cmd["priority"]         = 10 if priority == "Critical" else 8
     elif priority == "Low":
-        cmd["publish_interval"] = 2000
+        cmd["publish_interval"] = CONTROL_INTERVAL_LOW_MS
         cmd["throttle"]         = True
         cmd["priority"]         = 2
     elif priority == "Medium":
-        cmd["publish_interval"] = 1000
+        cmd["publish_interval"] = CONTROL_INTERVAL_MEDIUM_MS
 
     if cmd:
         send_control(device_id, cmd, reason)
