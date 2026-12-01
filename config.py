@@ -20,6 +20,7 @@ LSTM_MODEL_PATH    = MODEL_DIR / "lstm_model.keras"
 ISO_FOREST_PATH    = MODEL_DIR / "isolation_forest.pkl"
 SCALER_PATH        = MODEL_DIR / "scaler.pkl"
 THRESHOLD_PATH     = MODEL_DIR / "optimal_threshold.json"
+ANOMALY_CALIBRATION_PATH = MODEL_DIR / "anomaly_score_bounds.json"
 
 # ── Dataset generation ─────────────────────────────────────────────────────
 N_SAMPLES        = 5000
@@ -42,10 +43,10 @@ IF_N_ESTIMATORS  = 200
 IF_MAX_SAMPLES   = "auto"
 
 # ── Threshold optimisation ─────────────────────────────────────────────────
-THRESHOLD_SEARCH_LOW  = 0.40
+THRESHOLD_SEARCH_LOW  = 0.05
 THRESHOLD_SEARCH_HIGH = 0.95
 THRESHOLD_STEPS       = 56     # granularity of grid search
-DEFAULT_THRESHOLD     = 0.65   # fallback if file not found
+DEFAULT_THRESHOLD     = 0.38   # calibrated validation threshold reported by the paper; prefer models/optimal_threshold.json when available
 
 # ── Adaptive Escalation Score weights ─────────────────────────────────────
 W_ERROR   = 0.5   # prediction error weight
@@ -111,8 +112,8 @@ NETWORK_CAPACITY_MBPS   = 200.0
 CONGESTION_RATIO        = 0.85
 
 # ── Policy engine ──────────────────────────────────────────────────────────
-LLM_ESC_THRESHOLD       = 0.85
-ANOMALY_SCORE_THRESHOLD = 0.5
+LLM_ESC_THRESHOLD       = DEFAULT_THRESHOLD
+ANOMALY_SCORE_THRESHOLD = 0.6
 ISOLATE_RECOVER_SEC     = 20
 
 # ── Device state machine ───────────────────────────────────────────────────
