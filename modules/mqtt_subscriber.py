@@ -14,6 +14,7 @@ from modules.anomaly_detector   import get_anomaly_score
 from modules.predictor          import predict_next
 from modules.llm                import invoke_llm
 from modules.resource_allocator import allocate_resources
+from modules.preprocessing import FEATURE_COLS
 from modules import policy_engine, network_manager
 from modules.storage            import (
     init_db, save_telemetry, save_prediction,
