@@ -32,8 +32,9 @@ def allocate_resources(
         if priority not in ALLOWED_PRIORITIES: priority = profile["priority"]
     else:
         bandwidth = float(np.clip(ALPHA_RESOURCE * predicted_traffic,
-                                  profile["bandwidth_mbps"] * 0.5,
-                                  profile["bandwidth_mbps"] * 2.0))
+                                  profile["bandwidth_mbps"] * RESOURCE_MIN_PROFILE_FACTOR,
+                                  min(profile["bandwidth_mbps"] * RESOURCE_MAX_PROFILE_FACTOR,
+                                      NETWORK_CAPACITY_MBPS)))
         latency   = profile["latency_ms"]
         priority  = profile["priority"]
 
