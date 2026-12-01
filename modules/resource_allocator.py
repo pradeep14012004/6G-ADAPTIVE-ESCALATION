@@ -20,7 +20,9 @@ def allocate_resources(
     R = alpha * predicted_traffic  (baseline)
     If LLM was invoked, use LLM-recommended bandwidth/latency/priority.
     """
-    profile = QOS_PROFILES.get(device_type, QOS_PROFILES["ICU Monitoring"])
+    if device_type not in DEVICE_SLICE_MAP:
+        raise ValueError(f"Unsupported device type: {device_type}")
+    profile = QOS_PROFILES[device_type]
 
     if llm_invoked:
         bandwidth = float(np.clip(slice_rec.get("bandwidth", profile["bandwidth_mbps"]),
