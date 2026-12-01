@@ -14,9 +14,12 @@ An intent-aware healthcare network-slicing research prototype using:
 
 ## A. Prepare the environment
 
-From the repository root:
+From the repository root, first switch to the corrected branch:
 
 ```bash
+git fetch origin
+git checkout fix/scaling-groq-demo-and-config
+git pull origin fix/scaling-groq-demo-and-config
 source .venv311/bin/activate
 cp .env.example .env   # only if .env does not already exist
 ```
@@ -34,8 +37,11 @@ Install dependencies and verify:
 
 ```bash
 python -m pip install -r requirements.txt
+python -m compileall .
 python -m pytest tests/test_pipeline.py -v
 ```
+
+When the dashboard reports that the saved threshold uses an older anomaly-score calibration, click **Recalibrate escalation threshold** once. Existing model files can be retained; the threshold is recalculated using raw traffic and QoS values.
 
 ## B. Start the dashboard and train models
 
@@ -88,7 +94,7 @@ source .venv311/bin/activate
 streamlit run app.py
 ```
 
-In the browser, open **Live Simulator**. The dashboard starts the MQTT subscriber when that tab is opened. Wait for telemetry from the 20 virtual devices.
+In the browser, open **Live Simulator**. The dashboard starts the MQTT subscriber when that tab is opened. Wait for telemetry from the configured virtual-device roster (20 by default). Device traffic is seeded for repeatable simulation. Network utilisation is aggregated across devices and stale device samples expire automatically.
 
 Demonstrate:
 1. Incoming device telemetry and device states.
@@ -97,7 +103,7 @@ Demonstrate:
 4. Policy-engine action such as reserve capacity, throttle, isolate or recover (depending on the generated scenario).
 5. MQTT control message published by the network manager.
 6. Device response to that control message.
-7. Event/action log and persisted SQLite records.
+7. Event/action log and persisted SQLite records. The dashboard reports actual LLM attempts separately from escalation requests, and repeated calls per device are subject to a cooldown.
 
 Use the dashboard's failure-injection controls one at a time (ICU Failure, Wearable Flood, Ambulance Emergency, Surgery Spike). Explain the injected condition, expected policy response, and observed control message. Avoid claiming an injection is a real-world attack or clinical event.
 
