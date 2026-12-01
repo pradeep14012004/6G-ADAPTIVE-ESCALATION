@@ -6,7 +6,8 @@ Cost function and performance comparison across three strategies.
 import numpy as np
 from config import (ALPHA_COST, BETA_COST, GAMMA_COST, DELTA_COST,
     COST_LATENCY_NORMALIZER_MS, COST_ENERGY_NORMALIZER_J,
-    COST_WASTE_NORMALIZER_MBPS, ENERGY_PER_MBPS_J, ENERGY_LLM_OVERHEAD_J)
+    COST_WASTE_NORMALIZER_MBPS, ENERGY_PER_MBPS_J, ENERGY_LLM_OVERHEAD_J,
+    STRATEGY_DEFAULT_BANDWIDTH_MBPS, STRATEGY_DEFAULT_LATENCY_MS)
 
 
 def compute_cost(
@@ -57,8 +58,8 @@ def compare_strategies(results: list[dict]) -> dict:
     def _metrics(llm_calls_per_step, use_llm_bw=False):
         latencies, energies, wastes, qos_scores = [], [], [], []
         for r in results:
-            alloc_bw  = r["slice"].get("bandwidth", 80)
-            lat       = r["slice"].get("latency", 10)
+            alloc_bw  = r["slice"].get("bandwidth", STRATEGY_DEFAULT_BANDWIDTH_MBPS)
+            lat       = r["slice"].get("latency", STRATEGY_DEFAULT_LATENCY_MS)
             energy    = energy_model(alloc_bw, use_llm_bw)
             waste     = max(0.0, alloc_bw - r["predicted_traffic"])
             latencies.append(lat)
