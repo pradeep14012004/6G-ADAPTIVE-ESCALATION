@@ -29,7 +29,7 @@ def run_escalation(
     slice recommendation.
     """
     # ── Step 1: Prediction error & confidence ──────────────────────────────
-    norm_err   = normalise_error(actual_traffic, predicted_traffic, max_val=1.0)
+    norm_err   = normalise_error(actual_traffic, predicted_traffic)
     confidence = confidence_score(norm_err)
 
     # ── Step 2: QoS risk ───────────────────────────────────────────────────
