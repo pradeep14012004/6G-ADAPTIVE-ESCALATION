@@ -24,7 +24,7 @@ from modules.storage            import (
 from config import (
     SEQ_LEN, DEFAULT_THRESHOLD,
     MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT, SCALER_PATH,
-    BANDWIDTH_TRAFFIC_RATIO,
+    BANDWIDTH_TRAFFIC_RATIO, LLM_DEVICE_COOLDOWN_SECONDS,
 )
 
 BROKER   = MQTT_BROKER
@@ -35,6 +35,7 @@ _lstm = None
 _iso  = None
 _tau  = DEFAULT_THRESHOLD
 _scaler = None
+_last_llm_call: dict[str, float] = {}
 
 REQUIRED = {"device_id", "device_type", "bandwidth", "latency", "packet_loss", "signal_strength"}
 
@@ -63,6 +64,14 @@ def _build_feature_vector(history: list[dict]) -> np.ndarray:
         hour,day_of_week,is_peak,roll6_mean,roll6_std,roll12_mean,roll12_std,
         roll24_mean,roll24_std,diff1,diff2],dtype=float)
 
+
+def _llm_cooldown_ready(device_id: str) -> bool:
+    now = time.monotonic()
+    previous = _last_llm_call.get(device_id, 0.0)
+    if now - previous < LLM_DEVICE_COOLDOWN_SECONDS:
+        return False
+    _last_llm_call[device_id] = now
+    return True
 
 def _process(telemetry: dict):
     did   = telemetry["device_id"]
@@ -113,11 +122,11 @@ def _process(telemetry: dict):
         congested=congested, total_usage=total_usage,
     )
 
-    # ── LLM — only for exceptional cases ──────────────────────────────────
+    # ── LLM — only for exceptional cases, with per-device cooldown ────────
     llm_response = None
     allocation   = policy["allocation"]
 
-    if policy["invoke_llm"]:
+    if policy["invoke_llm"] and _llm_cooldown_ready(did):
         context = {
             "device_type": dtype, "traffic_mbps": actual_traffic,
             "predicted_mbps": predicted, "pred_error": norm_err,
@@ -157,6 +166,8 @@ def _process(telemetry: dict):
         "anomaly_score":       round(a_score, 4),
         "escalation_score":    round(esc, 4),
         "llm_needed":          policy["invoke_llm"],
+        "llm_invoked":         llm_response is not None,
+        "llm_source":          llm_response.get("_source") if llm_response else None,
         "llm_response":        llm_response,
         "allocated_bandwidth": allocation["allocated_bandwidth"],
         "allocated_latency":   allocation["allocated_latency"],
