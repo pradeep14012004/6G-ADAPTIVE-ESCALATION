@@ -30,6 +30,7 @@ DEVICE_TYPE_TO_SLICE = {
 _lock    = threading.Lock()
 _history: list[dict] = []
 _device_usage: dict[str, tuple[str, float, float]] = {}
+_legacy_usage: dict[str, float] = {}
 _client: mqtt.Client | None = None
 
 
@@ -44,32 +45,42 @@ def _get_client() -> mqtt.Client:
 
 # ── Capacity tracking ──────────────────────────────────────────────────────
 
+def _recompute_usage_locked():
+    for slice_name in SLICES:
+        legacy = _legacy_usage.get(slice_name, 0.0)
+        devices = sum(value for assigned, value, _ in _device_usage.values()
+                      if assigned == slice_name)
+        SLICES[slice_name]["used"] = legacy + devices
+
 def update_usage(device_type: str, bandwidth: float, device_id: str | None = None):
-    """Aggregate latest bandwidth samples for every device in each slice."""
+    """Aggregate per-device samples; support legacy per-slice updates for callers without IDs."""
     slice_name = DEVICE_TYPE_TO_SLICE.get(device_type)
-    if slice_name is None: raise ValueError(f"Unsupported device type: {device_type}")
+    if slice_name is None:
+        raise ValueError(f"Unsupported device type: {device_type}")
     with _lock:
         if device_id is None:
-            SLICES[slice_name]["used"] = max(0.0,float(bandwidth))
-            return
-        _device_usage[device_id]=(slice_name,max(0.0,float(bandwidth)),time.monotonic())
+            _legacy_usage[slice_name] = max(0.0, float(bandwidth))
+        else:
+            _device_usage[device_id] = (slice_name, max(0.0, float(bandwidth)), time.monotonic())
         _prune_stale_usage_locked()
-        SLICES[slice_name]["used"]=sum(v for s,v,_ in _device_usage.values() if s==slice_name)
+
 def _prune_stale_usage_locked():
-    cutoff=time.monotonic()-DEVICE_USAGE_TTL_SECONDS
-    stale=[device_id for device_id,(_,_,seen) in _device_usage.items() if seen<cutoff]
-    for device_id in stale: _device_usage.pop(device_id,None)
-    for slice_name in SLICES:
-        SLICES[slice_name]["used"]=sum(v for assigned,v,_ in _device_usage.values() if assigned==slice_name)
+    cutoff = time.monotonic() - DEVICE_USAGE_TTL_SECONDS
+    stale = [did for did, (_, _, seen) in _device_usage.items() if seen < cutoff]
+    for did in stale:
+        _device_usage.pop(did, None)
+    _recompute_usage_locked()
 
 def remove_device_usage(device_id):
     with _lock:
-        _device_usage.pop(device_id,None)
-        _prune_stale_usage_locked()
+        _device_usage.pop(device_id, None)
+        _recompute_usage_locked()
+
 def reset_usage():
     with _lock:
         _device_usage.clear()
-        for value in SLICES.values(): value["used"]=0.0
+        _legacy_usage.clear()
+        _recompute_usage_locked()
 
 
 def get_slice_state() -> dict:
