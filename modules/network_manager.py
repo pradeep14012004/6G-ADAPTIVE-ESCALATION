@@ -28,7 +28,8 @@ DEVICE_TYPE_TO_SLICE = {
 }
 
 _lock    = threading.Lock()
-_history: list[dict] = []   # action log
+_history: list[dict] = []
+_device_usage: dict[str, tuple[str, float]] = {}
 _client: mqtt.Client | None = None
 
 
@@ -43,10 +44,26 @@ def _get_client() -> mqtt.Client:
 
 # ── Capacity tracking ──────────────────────────────────────────────────────
 
-def update_usage(device_type: str, bandwidth: float):
-    slice_name = DEVICE_TYPE_TO_SLICE.get(device_type, "mMTC")
+def update_usage(device_type: str, bandwidth: float, device_id: str | None = None):
+    """Aggregate latest bandwidth samples for every device in each slice."""
+    slice_name = DEVICE_TYPE_TO_SLICE.get(device_type)
+    if slice_name is None: raise ValueError(f"Unsupported device type: {device_type}")
     with _lock:
-        SLICES[slice_name]["used"] = bandwidth   # latest sample per device type
+        if device_id is None:
+            SLICES[slice_name]["used"] = max(0.0,float(bandwidth))
+            return
+        _device_usage[device_id]=(slice_name,max(0.0,float(bandwidth)))
+        SLICES[slice_name]["used"]=sum(v for s,v in _device_usage.values() if s==slice_name)
+def remove_device_usage(device_id):
+    with _lock:
+        previous=_device_usage.pop(device_id,None)
+        if previous:
+            s=previous[0]
+            SLICES[s]["used"]=sum(v for key,v in _device_usage.values() if key==s)
+def reset_usage():
+    with _lock:
+        _device_usage.clear()
+        for value in SLICES.values(): value["used"]=0.0
 
 
 def get_slice_state() -> dict:
@@ -68,7 +85,9 @@ def is_congested() -> bool:
 def send_control(device_id: str, command: dict, reason: str = ""):
     topic   = f"hospital/control/{device_id}"
     payload = json.dumps({**command, "timestamp": int(time.time())})
-    _get_client().publish(topic, payload)
+    info = _get_client().publish(topic, payload)
+    if info.rc != mqtt.MQTT_ERR_SUCCESS:
+        raise RuntimeError(f"MQTT publish failed for {topic}: rc={info.rc}")
 
     entry = {
         "timestamp":  time.strftime("%H:%M:%S"),
