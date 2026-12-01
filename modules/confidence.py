@@ -10,9 +10,17 @@ import numpy as np
 from config import LAMBDA_DECAY, W_ERROR, W_ANOMALY, W_QOS
 
 
-def normalise_error(actual: float, predicted: float, max_val: float = 1.0) -> float:
-    """Normalised absolute prediction error in [0, 1]."""
-    return float(np.clip(abs(actual - predicted) / (max_val + 1e-8), 0, 1))
+def normalise_error(actual: float, predicted: float, max_val: float | None = None) -> float:
+    """Relative absolute prediction error in [0, 1].
+
+    By default, normalize by the larger traffic magnitude so Mbps values
+    are not compared against an arbitrary 1 Mbps denominator.
+    """
+    denominator = (
+        max(abs(actual), abs(predicted), 1.0)
+        if max_val is None else max(abs(max_val), 1e-8)
+    )
+    return float(np.clip(abs(actual - predicted) / denominator, 0, 1))
 
 
 def confidence_score(norm_error: float, lam: float = LAMBDA_DECAY) -> float:
