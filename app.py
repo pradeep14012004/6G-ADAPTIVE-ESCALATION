@@ -23,12 +23,21 @@ st.set_page_config(
 
 # -- Imports (after page config) -------------------------------------------
 from config import (
+    NETWORK_CAPACITY_MBPS,
     LSTM_MODEL_PATH, ISO_FOREST_PATH, SCALER_PATH, THRESHOLD_PATH,
     DEFAULT_THRESHOLD, DEFAULT_DEVICE, DEFAULT_TRAFFIC,
     DEFAULT_PRED_WIN, DEFAULT_EMERGENCY, QOS_PROFILES, SEQ_LEN,
     BANDWIDTH_TRAFFIC_RATIO, RANDOM_SEED,
     SIMULATION_STEPS, SIM_TRAFFIC_MIN, SIM_TRAFFIC_MAX,
     SIM_PREDICTION_ERROR_STD, SIM_ANOMALY_SCORE_MAX,
+    APP_TRAFFIC_MIN_MBPS, APP_TRAFFIC_MAX_MBPS,
+    APP_PREDICTION_MIN_STEPS, APP_PREDICTION_MAX_STEPS,
+    APP_QOS_HISTORY_POINTS, APP_QOS_BANDWIDTH_NOISE_MBPS,
+    APP_QOS_LATENCY_NOISE_MS, APP_QOS_SCORE_NOISE,
+    APP_FAILURE_ICU_BANDWIDTH_MBPS, APP_FAILURE_WEARABLE_BANDWIDTH_MBPS,
+    APP_FAILURE_SURGERY_BANDWIDTH_MBPS, APP_FAILURE_EMERGENCY_PUBLISH_MS,
+    APP_FAILURE_FLOOD_PUBLISH_MS, APP_FAILURE_ICU_PUBLISH_MS,
+    APP_FAILURE_SURGERY_PUBLISH_MS, ANOMALY_SCORE_DISPLAY_THRESHOLD,
 )
 from modules.predictor        import load_lstm, predict_horizon
 from modules.anomaly_detector import load_isolation_forest, get_anomaly_score
@@ -93,10 +102,10 @@ with st.sidebar:
         index=list(QOS_PROFILES.keys()).index(DEFAULT_DEVICE),
     )
     traffic_input = st.slider(
-        "📶 Current Traffic (Mbps)", 5.0, 200.0, DEFAULT_TRAFFIC, 1.0
+        "📶 Current Traffic (Mbps)", APP_TRAFFIC_MIN_MBPS, APP_TRAFFIC_MAX_MBPS, DEFAULT_TRAFFIC, 1.0
     )
     pred_window = st.slider(
-        "🔭 Prediction Horizon (steps)", 1, 30, DEFAULT_PRED_WIN
+        "🔭 Prediction Horizon (steps)", APP_PREDICTION_MIN_STEPS, APP_PREDICTION_MAX_STEPS, DEFAULT_PRED_WIN
     )
     threshold = st.slider(
         "τ Escalation Threshold", 0.40, 0.95, DEFAULT_THRESHOLD, 0.01
@@ -181,6 +190,8 @@ with tab1:
 
     # ── Single-step inference ──────────────────────────────────────────────
 
+    df_demo = None
+    feat_cols = []
     try:
         df_demo = get_demo_data()
         feat_cols = [c for c in FEATURE_COLS if c in df_demo.columns]
@@ -303,12 +314,12 @@ with tab1:
     # These are illustrative synthetic traces around the current allocation,
     # not measurements from a physical 5G/6G or hospital network.
     demo_rng = np.random.default_rng(RANDOM_SEED)
-    qos_hist = np.clip(demo_rng.normal(qos_score, 0.05, 100), 0, 2)
-    bw_hist  = np.clip(demo_rng.normal(alloc["allocated_bandwidth"], 5, 100), 0, 200)
-    lat_hist = np.clip(demo_rng.normal(alloc["allocated_latency"], 0.5, 100), 0.1, 50)
+    qos_hist = np.clip(demo_rng.normal(qos_score, APP_QOS_SCORE_NOISE, APP_QOS_HISTORY_POINTS), 0, 2)
+    bw_hist  = np.clip(demo_rng.normal(alloc["allocated_bandwidth"], APP_QOS_BANDWIDTH_NOISE_MBPS, APP_QOS_HISTORY_POINTS), 0, NETWORK_CAPACITY_MBPS)
+    lat_hist = np.clip(demo_rng.normal(alloc["allocated_latency"], APP_QOS_LATENCY_NOISE_MS, APP_QOS_HISTORY_POINTS), 0.1, 50)
     st.caption("Illustrative synthetic QoS traces; these are not measured network telemetry.")
     st.plotly_chart(
-        fig_qos_dashboard(list(range(100)), qos_hist, bw_hist, lat_hist),
+        fig_qos_dashboard(list(range(APP_QOS_HISTORY_POINTS)), qos_hist, bw_hist, lat_hist),
         use_container_width=True,
     )
 
@@ -404,25 +415,25 @@ with tab2:
     if inject_icu:
         for did, d in devices_now.items():
             if d["device_type"] == "ICU Monitoring":
-                send_control(did, {"publish_interval": 200, "max_bandwidth": 0.1}, "ICU Failure injected")
+                send_control(did, {"publish_interval": APP_FAILURE_ICU_PUBLISH_MS, "max_bandwidth": APP_FAILURE_ICU_BANDWIDTH_MBPS}, "ICU Failure injected")
         sim_state.add_event("💥 INJECTED: ICU Failure — all ICU devices throttled")
 
     if inject_ddos:
         for did, d in devices_now.items():
             if d["device_type"] == "Wearable Devices":
-                send_control(did, {"publish_interval": 100, "max_bandwidth": 50}, "DDoS flood injected")
+                send_control(did, {"publish_interval": APP_FAILURE_FLOOD_PUBLISH_MS, "max_bandwidth": APP_FAILURE_WEARABLE_BANDWIDTH_MBPS}, "DDoS flood injected")
         sim_state.add_event("💥 INJECTED: Wearable Flood — bandwidth spike on all wearables")
 
     if inject_ambulance:
         for did, d in devices_now.items():
             if d["device_type"] == "Emergency Ambulance":
-                send_control(did, {"emergency": True, "publish_interval": 200}, "Emergency injected")
+                send_control(did, {"emergency": True, "publish_interval": APP_FAILURE_EMERGENCY_PUBLISH_MS}, "Emergency injected")
         sim_state.add_event("💥 INJECTED: Ambulance Emergency — all ambulances activated")
 
     if inject_surgery:
         for did, d in devices_now.items():
             if d["device_type"] == "Remote Surgery":
-                send_control(did, {"max_bandwidth": 150, "publish_interval": 200}, "Surgery spike injected")
+                send_control(did, {"max_bandwidth": APP_FAILURE_SURGERY_BANDWIDTH_MBPS, "publish_interval": APP_FAILURE_SURGERY_PUBLISH_MS}, "Surgery spike injected")
         sim_state.add_event("💥 INJECTED: Surgery Spike — max bandwidth on all surgery devices")
 
     st.markdown("---")
@@ -442,7 +453,7 @@ with tab2:
         active    = int((df["status"] != "DISCONNECTED").sum())
         total_bw  = float(df["bandwidth"].sum())
         avg_lat   = float(df["latency"].mean())
-        anomalies = int(df["anomaly_score"].gt(0.6).sum()) if "anomaly_score" in df.columns else 0
+        anomalies = int(df["anomaly_score"].gt(ANOMALY_SCORE_DISPLAY_THRESHOLD).sum()) if "anomaly_score" in df.columns else 0
         escalated = int(df["llm_needed"].sum())            if "llm_needed"    in df.columns else 0
         congested = bool(df["congested"].any())            if "congested"     in df.columns else False
         net_usage = float(df["total_network_usage"].max()) if "total_network_usage" in df.columns else total_bw
@@ -517,7 +528,7 @@ with tab2:
                 if "anomaly_score" in df.columns:
                     fig_a = px.scatter(df, x="device_id", y="anomaly_score", color="device_type",
                                        template="plotly_dark", labels={"anomaly_score": "Anomaly Score"})
-                    fig_a.add_hline(y=0.6, line_dash="dash", line_color="red", annotation_text="alert threshold")
+                    fig_a.add_hline(y=ANOMALY_SCORE_DISPLAY_THRESHOLD, line_dash="dash", line_color="red", annotation_text="alert threshold")
                     fig_a.update_layout(height=280, margin=dict(t=20, b=20))
                     st.plotly_chart(fig_a, use_container_width=True)
 
