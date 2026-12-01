@@ -229,10 +229,10 @@ class TestNetworkManager:
         assert network_manager.is_congested() is False
 
     def test_congested_above_85_percent(self):
-        # 125 * 0.85 = 106.25
-        network_manager.update_usage("ICU Monitoring",   50.0)
-        network_manager.update_usage("Remote Surgery",   50.0)
-        network_manager.update_usage("Wearable Devices", 20.0)
+        # Configured network capacity is 300 Mbps; 85% congestion is 255 Mbps.
+        network_manager.update_usage("ICU Monitoring",   120.0)
+        network_manager.update_usage("Remote Surgery",   100.0)
+        network_manager.update_usage("Wearable Devices", 40.0)
         assert network_manager.is_congested() is True
 
     def test_apply_allocation_low_priority_throttles(self):
