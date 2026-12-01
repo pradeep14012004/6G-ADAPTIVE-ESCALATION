@@ -40,8 +40,9 @@ REQUIRED = {"device_id", "device_type", "bandwidth", "latency", "packet_loss", "
 
 
 def _build_feature_vector(history: list[dict]) -> np.ndarray:
-    bw  = np.array([s["bandwidth"]   for s in history], dtype=float)
-    lat = np.array([s["latency"]     for s in history], dtype=float)
+    bw = np.array([s["bandwidth"] for s in history], dtype=float)
+    traffic = bw / BANDWIDTH_TRAFFIC_RATIO
+    lat = np.array([s["latency"] for s in history], dtype=float)
     pl  = np.array([s["packet_loss"] for s in history], dtype=float)
 
     now         = time.localtime()
@@ -49,22 +50,18 @@ def _build_feature_vector(history: list[dict]) -> np.ndarray:
     day_of_week = float(now.tm_wday)
     is_peak     = float(8 <= now.tm_hour <= 20)
 
-    roll6_mean  = float(bw[-6:].mean())  if len(bw) >= 6  else float(bw.mean())
-    roll6_std   = float(bw[-6:].std())   if len(bw) >= 6  else 0.0
-    roll12_mean = float(bw[-12:].mean()) if len(bw) >= 12 else float(bw.mean())
-    roll12_std  = float(bw[-12:].std())  if len(bw) >= 12 else 0.0
-    roll24_mean = float(bw[-24:].mean()) if len(bw) >= 24 else float(bw.mean())
-    roll24_std  = float(bw[-24:].std())  if len(bw) >= 24 else 0.0
-    diff1       = float(bw[-1] - bw[-2]) if len(bw) >= 2 else 0.0
-    diff2       = float((bw[-1] - bw[-2]) - (bw[-2] - bw[-3])) if len(bw) >= 3 else 0.0
-
-    return np.array([
-        bw[-1], lat[-1], bw[-1] * BANDWIDTH_TRAFFIC_RATIO,
-        pl[-1], float(np.clip(100 - pl[-1] * 10, 90, 100)), lat[-1] * 0.1,
-        hour, day_of_week, is_peak,
-        roll6_mean, roll6_std, roll12_mean, roll12_std,
-        roll24_mean, roll24_std, diff1, diff2,
-    ], dtype=float)
+    roll6_mean = float(traffic[-6:].mean()) if len(traffic)>=6 else float(traffic.mean())
+    roll6_std = float(traffic[-6:].std()) if len(traffic)>=6 else 0.0
+    roll12_mean = float(traffic[-12:].mean()) if len(traffic)>=12 else float(traffic.mean())
+    roll12_std = float(traffic[-12:].std()) if len(traffic)>=12 else 0.0
+    roll24_mean = float(traffic[-24:].mean()) if len(traffic)>=24 else float(traffic.mean())
+    roll24_std = float(traffic[-24:].std()) if len(traffic)>=24 else 0.0
+    diff1 = float(traffic[-1]-traffic[-2]) if len(traffic)>=2 else 0.0
+    diff2 = float((traffic[-1]-traffic[-2])-(traffic[-2]-traffic[-3])) if len(traffic)>=3 else 0.0
+    return np.array([traffic[-1],lat[-1],bw[-1],pl[-1],
+        float(np.clip(100-pl[-1]*10,90,100)),lat[-1]*0.1,
+        hour,day_of_week,is_peak,roll6_mean,roll6_std,roll12_mean,roll12_std,
+        roll24_mean,roll24_std,diff1,diff2],dtype=float)
 
 
 def _process(telemetry: dict):
@@ -76,18 +73,19 @@ def _process(telemetry: dict):
     save_telemetry(telemetry)
 
     # Update network manager usage
-    network_manager.update_usage(dtype, bw)
+    network_manager.update_usage(dtype, bw, did)
 
     history = sim_state.get_history(did)
     if len(history) < SEQ_LEN:
         return
 
     # ── LSTM prediction ────────────────────────────────────────────────────
-    bw_window = np.array([s["bandwidth"] for s in history], dtype=float)
+    traffic_window = np.array([s["bandwidth"] for s in history], dtype=float) / BANDWIDTH_TRAFFIC_RATIO
     traffic_index = FEATURE_COLS.index("traffic_mbps")
-    bw_window_scaled = bw_window[-SEQ_LEN:] * _scaler.scale_[traffic_index] + _scaler.min_[traffic_index]
-    predicted_scaled = predict_next(_lstm, bw_window_scaled)
+    traffic_window_scaled = traffic_window[-SEQ_LEN:] * _scaler.scale_[traffic_index] + _scaler.min_[traffic_index]
+    predicted_scaled = predict_next(_lstm, traffic_window_scaled)
     predicted = float((predicted_scaled - _scaler.min_[traffic_index]) / _scaler.scale_[traffic_index])
+    actual_traffic = float(bw / BANDWIDTH_TRAFFIC_RATIO)
     save_prediction(did, predicted, bw)
 
     # ── Isolation Forest ───────────────────────────────────────────────────
@@ -95,7 +93,7 @@ def _process(telemetry: dict):
     x_feat = _scaler.transform(x_feat_raw.reshape(1, -1))[0]
     a_score = get_anomaly_score(_iso, x_feat)
 
-    norm_err = normalise_error(bw, predicted)
+    norm_err = normalise_error(actual_traffic, predicted)
     qos_risk = float(np.clip(telemetry["packet_loss"] * 10, 0, 1))
     esc      = escalation_score(norm_err, a_score, qos_risk)
 
@@ -121,7 +119,7 @@ def _process(telemetry: dict):
 
     if policy["invoke_llm"]:
         context = {
-            "device_type": dtype, "traffic_mbps": bw,
+            "device_type": dtype, "traffic_mbps": actual_traffic,
             "predicted_mbps": predicted, "pred_error": norm_err,
             "confidence": float(np.exp(-norm_err)),
             "anomaly_score": a_score, "escalation_score": esc,
