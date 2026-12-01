@@ -6,6 +6,7 @@ Returns structured JSON slice recommendation.
 
 import json
 import os
+import numpy as np
 from groq import Groq
 from config import (
     GROQ_API_KEY, GROQ_MODEL, GROQ_TIMEOUT, LLM_TEMPERATURE,
@@ -14,6 +15,7 @@ from config import (
     LLM_FALLBACK_HIGH_BANDWIDTH_MBPS, LLM_FALLBACK_STANDARD_BANDWIDTH_MBPS,
     LLM_FALLBACK_EMERGENCY_LATENCY_MS, LLM_FALLBACK_HIGH_LATENCY_MS,
     LLM_FALLBACK_STANDARD_LATENCY_MS, ALLOWED_PRIORITIES, NETWORK_CAPACITY_MBPS,
+    ALLOWED_SLICE_NAMES,
 )
 
 _client: Groq | None = None
@@ -95,8 +97,11 @@ def invoke_llm(context: dict) -> dict:
         latency = float(result["latency"])
         if not (0 < bandwidth <= NETWORK_CAPACITY_MBPS):
             raise ValueError("Groq bandwidth is outside configured network capacity")
-        if latency <= 0 or result["priority"] not in ALLOWED_PRIORITIES:
-            raise ValueError("Groq latency or priority is invalid")
+        if (not np.isfinite(latency) or latency <= 0
+                or result["priority"] not in ALLOWED_PRIORITIES
+                or result["slice"] not in ALLOWED_SLICE_NAMES
+                or not isinstance(result["reason"], str)):
+            raise ValueError("Groq latency, slice, priority or reason is invalid")
         result["bandwidth"] = bandwidth
         result["latency"] = latency
         result["_source"] = f"Groq ({GROQ_MODEL})"
