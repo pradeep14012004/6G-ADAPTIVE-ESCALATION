@@ -5,7 +5,7 @@ Flow: telemetry → LSTM → IsolationForest → PolicyEngine → NetworkManager
 import json
 import threading
 import time
-import numpy as np
+import numpy as np\nimport joblib
 import paho.mqtt.client as mqtt
 
 from modules.sim_state          import sim_state
@@ -21,7 +21,7 @@ from modules.storage            import (
 )
 from config import (
     SEQ_LEN, DEFAULT_THRESHOLD,
-    MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT,
+    MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT, SCALER_PATH,\n    FEATURE_COLS, BANDWIDTH_TRAFFIC_RATIO,
 )
 
 BROKER   = MQTT_BROKER
@@ -30,7 +30,7 @@ TOPIC    = "hospital/device/#"
 
 _lstm = None
 _iso  = None
-_tau  = DEFAULT_THRESHOLD
+_tau  = DEFAULT_THRESHOLD\n_scaler = None
 
 REQUIRED = {"device_id", "device_type", "bandwidth", "latency", "packet_loss", "signal_strength"}
 
@@ -55,7 +55,7 @@ def _build_feature_vector(history: list[dict]) -> np.ndarray:
     diff2       = float((bw[-1] - bw[-2]) - (bw[-2] - bw[-3])) if len(bw) >= 3 else 0.0
 
     return np.array([
-        bw[-1], lat[-1], bw[-1] * 0.8,
+        bw[-1], lat[-1], bw[-1] * BANDWIDTH_TRAFFIC_RATIO,
         pl[-1], float(np.clip(100 - pl[-1] * 10, 90, 100)), lat[-1] * 0.1,
         hour, day_of_week, is_peak,
         roll6_mean, roll6_std, roll12_mean, roll12_std,
@@ -80,7 +80,7 @@ def _process(telemetry: dict):
 
     # ── LSTM prediction ────────────────────────────────────────────────────
     bw_window = np.array([s["bandwidth"] for s in history], dtype=float)
-    predicted = predict_next(_lstm, bw_window)
+    traffic_index = FEATURE_COLS.index("traffic_mbps")\n    bw_window_scaled = bw_window[-SEQ_LEN:] * _scaler.scale_[traffic_index] + _scaler.min_[traffic_index]\n    predicted_scaled = predict_next(_lstm, bw_window_scaled)\n    predicted = float((predicted_scaled - _scaler.min_[traffic_index]) / _scaler.scale_[traffic_index])
     save_prediction(did, predicted, bw)
 
     # ── Isolation Forest ───────────────────────────────────────────────────
