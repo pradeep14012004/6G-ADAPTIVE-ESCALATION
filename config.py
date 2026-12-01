@@ -100,11 +100,31 @@ QOS_PROFILES = {
 # ── MQTT Broker ───────────────────────────────────────────────────────────
 MQTT_BROKER        = "localhost"
 MQTT_PORT          = 1883
-MQTT_ANOMALY_ALERT = 0.6   # anomaly score threshold for LLM trigger
+MQTT_ANOMALY_ALERT = 0.6
+MQTT_DEVICE_TOPIC  = "hospital/device/#"
+MQTT_CONTROL_TOPIC = "hospital/control/#"
+MQTT_CONTROL_FMT   = "hospital/control/{}"
+MQTT_DEVICE_FMT    = "hospital/device/{}"
 
-# ── Groq LLM ───────────────────────────────────────────────────────────────
+# ── Network capacity ───────────────────────────────────────────────────────
+NETWORK_CAPACITY_MBPS   = 200.0
+CONGESTION_RATIO        = 0.85
+
+# ── Policy engine ──────────────────────────────────────────────────────────
+LLM_ESC_THRESHOLD       = 0.85
+ANOMALY_SCORE_THRESHOLD = 0.5
+ISOLATE_RECOVER_SEC     = 20
+
+# ── Device state machine ───────────────────────────────────────────────────
+DEVICE_RECOVER_SEC      = 15
+DEVICE_ACTIVE_SEC       = 10
+DEVICE_PUBLISH_INTERVAL = 1.0
+DEVICE_EMERGENCY_INTERVAL = 0.2
+SIM_HISTORY_WINDOW      = 20
+
+# ── Groq LLM (OpenAI-compatible) ──────────────────────────────────────────
 GROQ_API_KEY  = os.getenv("GROQ_API_KEY", "")
-GROQ_MODEL    = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+GROQ_MODEL    = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 GROQ_TIMEOUT  = 30   # seconds
 
 # ── Streamlit UI defaults ──────────────────────────────────────────────────

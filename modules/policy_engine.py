@@ -4,14 +4,15 @@ Rule-based decisions for routine cases.
 LLM reserved for esc > 0.9 AND congestion conflict.
 """
 import numpy as np
-from config import QOS_PROFILES
+from config import (
+    QOS_PROFILES, LLM_ESC_THRESHOLD, ANOMALY_SCORE_THRESHOLD,
+    ISOLATE_RECOVER_SEC, NETWORK_CAPACITY_MBPS,
+)
 
-LLM_THRESHOLD  = 0.9
-ANOMALY_THRESH = 0.6
+LLM_THRESHOLD  = LLM_ESC_THRESHOLD
+ANOMALY_THRESH = ANOMALY_SCORE_THRESHOLD
 
-# Track which devices are currently isolated so we can auto-recover
-_isolated: dict[str, float] = {}   # device_id → timestamp of isolation
-ISOLATE_RECOVER_SEC = 20
+_isolated: dict[str, float] = {}
 
 
 def evaluate(
@@ -25,11 +26,11 @@ def evaluate(
     esc_score: float,
     congested: bool,
     total_usage: float,
-    network_capacity: float = 500.0,
+    network_capacity: float = NETWORK_CAPACITY_MBPS,
 ) -> dict:
     import time
     profile     = QOS_PROFILES.get(device_type, QOS_PROFILES["ICU Monitoring"])
-    utilization = total_usage / network_capacity
+    utilization = total_usage / NETWORK_CAPACITY_MBPS
 
     action     = "NO_ACTION"
     severity   = "LOW"
@@ -101,8 +102,8 @@ def evaluate(
             "priority":            "Low",
         }
 
-    # ── Rule 6: Escalate to LLM — high esc + congestion ──────────────────
-    if esc_score > LLM_THRESHOLD and congested and priority >= 6:
+    # ── Rule 6: Escalate to LLM — high esc score ─────────────────────────
+    if esc_score > LLM_THRESHOLD and priority >= 2:
         invoke_llm = True
         action     = "LLM_ESCALATION"
         severity   = "CRITICAL"

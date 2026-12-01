@@ -1,6 +1,10 @@
 import time
 import threading
 from simulator.traffic_patterns import PATTERN_MAP
+from config import (
+    DEVICE_RECOVER_SEC, DEVICE_ACTIVE_SEC,
+    DEVICE_PUBLISH_INTERVAL, DEVICE_EMERGENCY_INTERVAL,
+)
 
 PRIORITY_MAP = {
     "Remote Surgery":      10,
@@ -9,10 +13,8 @@ PRIORITY_MAP = {
     "Wearable Devices":    2,
 }
 
-# State machine transitions
-STATES      = ["ACTIVE", "THROTTLED", "RECOVERING"]
-RECOVER_SEC = 15   # seconds before THROTTLED → RECOVERING
-ACTIVE_SEC  = 10   # seconds before RECOVERING → ACTIVE
+RECOVER_SEC = DEVICE_RECOVER_SEC
+ACTIVE_SEC  = DEVICE_ACTIVE_SEC
 
 
 class MedicalDevice:
@@ -25,7 +27,7 @@ class MedicalDevice:
         self.packet_loss        = 0.01
         self.signal_strength    = -55
         self.status             = "ACTIVE"
-        self.publish_interval   = 1.0
+        self.publish_interval   = DEVICE_PUBLISH_INTERVAL
         self.max_bandwidth      = None   # None = unrestricted
         self._state             = "ACTIVE"
         self._state_since       = time.time()
@@ -43,7 +45,7 @@ class MedicalDevice:
             elif self._state == "RECOVERING" and now - self._state_since > ACTIVE_SEC:
                 self._state           = "ACTIVE"
                 self._state_since     = now
-                self.publish_interval = 1.0
+                self.publish_interval = DEVICE_PUBLISH_INTERVAL
                 self.max_bandwidth    = None
 
     def get_state(self) -> str:
@@ -81,7 +83,7 @@ class MedicalDevice:
                 self._state_since = time.time()
             if cmd.get("emergency"):
                 self.status           = "EMERGENCY"
-                self.publish_interval = 0.2   # fast publish during emergency
+                self.publish_interval = DEVICE_EMERGENCY_INTERVAL
 
     # ── Telemetry payload ─────────────────────────────────────────────────
 

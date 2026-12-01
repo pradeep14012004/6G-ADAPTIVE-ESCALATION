@@ -1,7 +1,8 @@
 import threading
 from collections import deque
+from config import SIM_HISTORY_WINDOW
 
-WINDOW = 20
+WINDOW = SIM_HISTORY_WINDOW
 
 class SimState:
     def __init__(self):

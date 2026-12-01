@@ -20,13 +20,13 @@ from modules.storage            import (
     save_anomaly, save_action, save_llm_call,
 )
 from config import (
+    MQTT_BROKER, MQTT_PORT, MQTT_DEVICE_TOPIC, MQTT_ANOMALY_ALERT,
     SEQ_LEN, DEFAULT_THRESHOLD,
-    MQTT_BROKER, MQTT_PORT, MQTT_ANOMALY_ALERT,
 )
 
 BROKER   = MQTT_BROKER
 PORT     = MQTT_PORT
-TOPIC    = "hospital/device/#"
+TOPIC    = MQTT_DEVICE_TOPIC
 
 _lstm = None
 _iso  = None
@@ -76,6 +76,10 @@ def _process(telemetry: dict):
 
     history = sim_state.get_history(did)
     if len(history) < SEQ_LEN:
+        # Not enough history yet — still show device with basic state
+        sim_state.update({**telemetry, "predicted_bw": bw, "anomaly_score": 0.0,
+                          "escalation_score": 0.0, "llm_needed": False,
+                          "llm_response": None, "congested": False, "total_network_usage": 0.0})
         return
 
     # ── LSTM prediction ────────────────────────────────────────────────────

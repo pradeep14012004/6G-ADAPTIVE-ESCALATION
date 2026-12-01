@@ -6,12 +6,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import paho.mqtt.client as mqtt
 from simulator.devices import MedicalDevice
-from config import MQTT_BROKER, MQTT_PORT
+from config import MQTT_BROKER, MQTT_PORT, MQTT_DEVICE_FMT, MQTT_CONTROL_TOPIC
 
-BROKER       = MQTT_BROKER
-PORT         = MQTT_PORT
-TOPIC_FMT    = "hospital/device/{}"
-CONTROL_TOPIC = "hospital/control/#"
+BROKER        = MQTT_BROKER
+PORT          = MQTT_PORT
+TOPIC_FMT     = MQTT_DEVICE_FMT
+CONTROL_TOPIC = MQTT_CONTROL_TOPIC
 
 ROSTER = [
     ("ICU Monitoring",      5),

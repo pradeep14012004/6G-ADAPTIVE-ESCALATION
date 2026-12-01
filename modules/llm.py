@@ -6,13 +6,13 @@ Returns structured JSON slice recommendation.
 
 import json
 import os
-from groq import Groq
+from openai import OpenAI
 from config import GROQ_API_KEY, GROQ_MODEL, GROQ_TIMEOUT
 
-_client: Groq | None = None
+_client: OpenAI | None = None
 
 
-def _get_client() -> Groq:
+def _get_client() -> OpenAI:
     global _client
     if _client is None:
         key = GROQ_API_KEY or os.getenv("GROQ_API_KEY", "")
@@ -20,7 +20,7 @@ def _get_client() -> Groq:
             raise EnvironmentError(
                 "GROQ_API_KEY not set. Export it as an environment variable."
             )
-        _client = Groq(api_key=key)
+        _client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1")
     return _client
 
 

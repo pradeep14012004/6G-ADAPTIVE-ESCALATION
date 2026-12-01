@@ -6,15 +6,15 @@ import time
 import threading
 import json
 import paho.mqtt.client as mqtt
-from config import MQTT_BROKER, MQTT_PORT
+from config import (
+    MQTT_BROKER, MQTT_PORT, MQTT_CONTROL_FMT,
+    NETWORK_CAPACITY_MBPS, CONGESTION_RATIO,
+)
 
-NETWORK_CAPACITY_MBPS = 300.0   # total simulated network capacity
-
-# 6G slice definitions
 SLICES = {
-    "URLLC": {"capacity": 200.0, "used": 0.0},   # Ultra-Reliable Low Latency (Surgery, Ambulance)
-    "eMBB":  {"capacity": 200.0, "used": 0.0},   # Enhanced Mobile Broadband (ICU)
-    "mMTC":  {"capacity": 100.0, "used": 0.0},   # Massive Machine Type (Wearables)
+    "URLLC": {"capacity": 200.0, "used": 0.0},
+    "eMBB":  {"capacity": 200.0, "used": 0.0},
+    "mMTC":  {"capacity": 100.0, "used": 0.0},
 }
 
 DEVICE_TYPE_TO_SLICE = {
@@ -57,13 +57,13 @@ def get_total_usage() -> float:
 
 
 def is_congested() -> bool:
-    return get_total_usage() > NETWORK_CAPACITY_MBPS * 0.85
+    return get_total_usage() > NETWORK_CAPACITY_MBPS * CONGESTION_RATIO
 
 
 # ── Control command dispatcher ─────────────────────────────────────────────
 
 def send_control(device_id: str, command: dict, reason: str = ""):
-    topic   = f"hospital/control/{device_id}"
+    topic   = f"{MQTT_CONTROL_FMT.format(device_id)}"
     payload = json.dumps({**command, "timestamp": int(time.time())})
     _get_client().publish(topic, payload)
 
