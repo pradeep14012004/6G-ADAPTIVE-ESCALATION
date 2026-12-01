@@ -4,7 +4,9 @@ Cost function and performance comparison across three strategies.
 """
 
 import numpy as np
-from config import ALPHA_COST, BETA_COST, GAMMA_COST, DELTA_COST
+from config import (ALPHA_COST, BETA_COST, GAMMA_COST, DELTA_COST,
+    COST_LATENCY_NORMALIZER_MS, COST_ENERGY_NORMALIZER_J,
+    COST_WASTE_NORMALIZER_MBPS, ENERGY_PER_MBPS_J, ENERGY_LLM_OVERHEAD_J)
 
 
 def compute_cost(
@@ -18,10 +20,10 @@ def compute_cost(
     Cost = alpha*Latency + beta*Energy + gamma*(LLMCalls/n) + delta*ResourceWaste
     All terms normalised to [0,1] range before weighting.
     """
-    lat_norm   = np.clip(latency / 100.0, 0, 1)
-    eng_norm   = np.clip(energy  / 100.0, 0, 1)
+    lat_norm   = np.clip(latency / COST_LATENCY_NORMALIZER_MS, 0, 1)
+    eng_norm   = np.clip(energy  / COST_ENERGY_NORMALIZER_J, 0, 1)
     llm_norm   = np.clip(llm_calls / max(n_steps, 1), 0, 1)
-    waste_norm = np.clip(resource_waste / 200.0, 0, 1)
+    waste_norm = np.clip(resource_waste / COST_WASTE_NORMALIZER_MBPS, 0, 1)
 
     return float(
         ALPHA_COST * lat_norm
@@ -33,8 +35,8 @@ def compute_cost(
 
 def energy_model(bandwidth: float, llm_invoked: bool) -> float:
     """Simple linear energy proxy (Joules per interval)."""
-    base   = 0.5 * bandwidth
-    llm_e  = 15.0 if llm_invoked else 0.0
+    base   = ENERGY_PER_MBPS_J * bandwidth
+    llm_e  = ENERGY_LLM_OVERHEAD_J if llm_invoked else 0.0
     return base + llm_e
 
 
