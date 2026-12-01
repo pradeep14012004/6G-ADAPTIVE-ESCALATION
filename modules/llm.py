@@ -7,7 +7,14 @@ Returns structured JSON slice recommendation.
 import json
 import os
 from groq import Groq
-from config import GROQ_API_KEY, GROQ_MODEL, GROQ_TIMEOUT
+from config import (
+    GROQ_API_KEY, GROQ_MODEL, GROQ_TIMEOUT, LLM_TEMPERATURE,
+    LLM_MAX_RESPONSE_TOKENS, LLM_FALLBACK_EMERGENCY_TRAFFIC_MBPS,
+    LLM_FALLBACK_HIGH_TRAFFIC_MBPS, LLM_FALLBACK_EMERGENCY_BANDWIDTH_MBPS,
+    LLM_FALLBACK_HIGH_BANDWIDTH_MBPS, LLM_FALLBACK_STANDARD_BANDWIDTH_MBPS,
+    LLM_FALLBACK_EMERGENCY_LATENCY_MS, LLM_FALLBACK_HIGH_LATENCY_MS,
+    LLM_FALLBACK_STANDARD_LATENCY_MS, ALLOWED_PRIORITIES, NETWORK_CAPACITY_MBPS,
+)
 
 _client: Groq | None = None
 
@@ -70,8 +77,8 @@ def invoke_llm(context: dict) -> dict:
         response = client.chat.completions.create(
             model=GROQ_MODEL,
             messages=[{"role": "user", "content": _build_prompt(context)}],
-            temperature=0.1,
-            max_tokens=256,
+            temperature=LLM_TEMPERATURE,
+            max_tokens=LLM_MAX_RESPONSE_TOKENS,
             timeout=GROQ_TIMEOUT,
         )
         raw = response.choices[0].message.content.strip()
@@ -79,6 +86,19 @@ def invoke_llm(context: dict) -> dict:
         if "```" in raw:
             raw = raw.split("```")[1].lstrip("json").strip()
         result = json.loads(raw)
+        if not isinstance(result, dict):
+            raise ValueError("Groq response must be a JSON object")
+        required = {"slice", "bandwidth", "latency", "priority", "reason"}
+        if not required.issubset(result):
+            raise ValueError(f"Groq response missing fields: {sorted(required - set(result))}")
+        bandwidth = float(result["bandwidth"])
+        latency = float(result["latency"])
+        if not (0 < bandwidth <= NETWORK_CAPACITY_MBPS):
+            raise ValueError("Groq bandwidth is outside configured network capacity")
+        if latency <= 0 or result["priority"] not in ALLOWED_PRIORITIES:
+            raise ValueError("Groq latency or priority is invalid")
+        result["bandwidth"] = bandwidth
+        result["latency"] = latency
         result["_source"] = f"Groq ({GROQ_MODEL})"
         return result
 
@@ -92,11 +112,14 @@ def invoke_llm(context: dict) -> dict:
 def _rule_based_fallback(context: dict, reason: str = "") -> dict:
     """Deterministic fallback when LLM is unavailable."""
     traffic = context.get("predicted_mbps", context.get("traffic_mbps", 60))
-    if traffic > 120 or context.get("emergency", False):
-        return {"slice": "Emergency", "bandwidth": 180, "latency": 1,
+    if traffic > LLM_FALLBACK_EMERGENCY_TRAFFIC_MBPS or context.get("emergency", False):
+        return {"slice": "Emergency", "bandwidth": LLM_FALLBACK_EMERGENCY_BANDWIDTH_MBPS,
+                "latency": LLM_FALLBACK_EMERGENCY_LATENCY_MS,
                 "priority": "Critical", "reason": f"Fallback: high traffic. {reason}"}
-    if traffic > 80:
-        return {"slice": "High-Priority", "bandwidth": 120, "latency": 3,
+    if traffic > LLM_FALLBACK_HIGH_TRAFFIC_MBPS:
+        return {"slice": "High-Priority", "bandwidth": LLM_FALLBACK_HIGH_BANDWIDTH_MBPS,
+                "latency": LLM_FALLBACK_HIGH_LATENCY_MS,
                 "priority": "High", "reason": f"Fallback: elevated traffic. {reason}"}
-    return {"slice": "Standard", "bandwidth": 60, "latency": 10,
+    return {"slice": "Standard", "bandwidth": LLM_FALLBACK_STANDARD_BANDWIDTH_MBPS,
+            "latency": LLM_FALLBACK_STANDARD_LATENCY_MS,
             "priority": "Medium", "reason": f"Fallback: normal traffic. {reason}"}
