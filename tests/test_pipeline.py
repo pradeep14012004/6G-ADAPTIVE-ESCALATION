@@ -219,6 +219,21 @@ class TestLLMInvocation:
         scores = batch_scores(model, np.zeros((2, 1)))
         assert scores[1] > scores[0]
 
+class TestResourceAllocator:
+    def test_llm_allocation_cannot_exceed_slice_capacity(self):
+        result = allocate_resources(
+            predicted_traffic=500.0,
+            slice_rec={"bandwidth": 500.0, "latency": 1.0, "priority": "Critical"},
+            llm_invoked=True,
+            device_type="Remote Surgery",
+        )
+        assert result["allocated_bandwidth"] <= 200.0
+
+    def test_unknown_device_type_is_rejected(self):
+        with pytest.raises(ValueError):
+            allocate_resources(10.0, {}, False, "Unknown Device")
+
+
 # Network Manager Tests
 # ══════════════════════════════════════════════════════════════════════════
 
