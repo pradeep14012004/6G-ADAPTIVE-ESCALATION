@@ -4,7 +4,9 @@ Dynamic resource allocation based on predicted traffic and slice recommendation.
 """
 
 import numpy as np
-from config import ALPHA_RESOURCE, QOS_PROFILES
+from config import (ALPHA_RESOURCE, QOS_PROFILES, RESOURCE_MIN_PROFILE_FACTOR,
+    RESOURCE_MAX_PROFILE_FACTOR, RESOURCE_MIN_LATENCY_FACTOR,
+    RESOURCE_MAX_LATENCY_FACTOR, NETWORK_CAPACITY_MBPS, ALLOWED_PRIORITIES)
 
 
 def allocate_resources(
@@ -20,9 +22,14 @@ def allocate_resources(
     profile = QOS_PROFILES.get(device_type, QOS_PROFILES["ICU Monitoring"])
 
     if llm_invoked:
-        bandwidth = float(slice_rec.get("bandwidth", profile["bandwidth_mbps"]))
-        latency   = float(slice_rec.get("latency",   profile["latency_ms"]))
-        priority  = slice_rec.get("priority", profile["priority"])
+        bandwidth = float(np.clip(slice_rec.get("bandwidth", profile["bandwidth_mbps"]),
+            RESOURCE_MIN_PROFILE_FACTOR * profile["bandwidth_mbps"],
+            min(RESOURCE_MAX_PROFILE_FACTOR * profile["bandwidth_mbps"], NETWORK_CAPACITY_MBPS)))
+        latency = float(np.clip(slice_rec.get("latency", profile["latency_ms"]),
+            RESOURCE_MIN_LATENCY_FACTOR * profile["latency_ms"],
+            RESOURCE_MAX_LATENCY_FACTOR * profile["latency_ms"]))
+        priority = slice_rec.get("priority", profile["priority"])
+        if priority not in ALLOWED_PRIORITIES: priority = profile["priority"]
     else:
         bandwidth = float(np.clip(ALPHA_RESOURCE * predicted_traffic,
                                   profile["bandwidth_mbps"] * 0.5,
