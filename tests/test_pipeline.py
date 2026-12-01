@@ -207,6 +207,17 @@ class TestLLMInvocation:
 
 
 # ══════════════════════════════════════════════════════════════════════════
+    def test_isolation_forest_score_is_calibrated_around_zero(self):
+        import numpy as np
+        from modules.anomaly_detector import get_anomaly_score, batch_scores
+        class FakeForest:
+            def decision_function(self, x):
+                return np.array([0.2, -0.2]) if len(x) == 2 else np.array([-0.2])
+        model = FakeForest()
+        assert get_anomaly_score(model, np.zeros(1)) > 0.5
+        scores = batch_scores(model, np.zeros((2, 1)))
+        assert scores[1] > scores[0]
+
 # Network Manager Tests
 # ══════════════════════════════════════════════════════════════════════════
 
