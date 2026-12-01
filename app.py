@@ -236,10 +236,16 @@ with tab1:
                 st.rerun()
         feat_cols = [c for c in FEATURE_COLS if c in df_demo.columns]
         traffic_series_scaled = df_demo["traffic_mbps"].values
-        seed_window = traffic_series_scaled[-SEQ_LEN:]
+        scaler = joblib.load(SCALER_PATH)
+        traffic_index = FEATURE_COLS.index("traffic_mbps")
+        seed_window = traffic_series_scaled[-SEQ_LEN:].copy()
+        # The selected current traffic is the final observation supplied to the
+        # forecaster, so the forecast responds to the professor's slider input.
+        seed_window[-1] = traffic_input * scaler.scale_[traffic_index] + scaler.min_[traffic_index]
         pred_series_scaled = predict_horizon(lstm_model, seed_window, pred_window)
-        # Keep model inputs normalized; convert all displayed/decision values to Mbps.
+        # Keep model inputs normalized; show history and forecasts in Mbps.
         traffic_series = inverse_scale_traffic(traffic_series_scaled)
+        traffic_series[-1] = traffic_input
         pred_series = inverse_scale_traffic(pred_series_scaled)
         predicted_now = float(pred_series[0])
     except Exception as e:
