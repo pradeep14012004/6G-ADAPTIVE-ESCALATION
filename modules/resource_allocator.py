@@ -24,9 +24,13 @@ def allocate_resources(
         latency   = float(slice_rec.get("latency",   profile["latency_ms"]))
         priority  = slice_rec.get("priority", profile["priority"])
     else:
-        bandwidth = float(np.clip(ALPHA_RESOURCE * predicted_traffic,
-                                  profile["bandwidth_mbps"] * 0.5,
-                                  profile["bandwidth_mbps"] * 2.0))
+        # Avoid an arbitrary 2x service-profile ceiling: bursts can exceed it.
+        # Network-wide capacity enforcement belongs in the network manager,
+        # where concurrent allocations are visible.
+        bandwidth = float(max(
+            profile["bandwidth_mbps"] * 0.5,
+            ALPHA_RESOURCE * predicted_traffic,
+        ))
         latency   = profile["latency_ms"]
         priority  = profile["priority"]
 
