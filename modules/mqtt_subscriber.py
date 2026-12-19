@@ -5,6 +5,7 @@ Flow: telemetry → LSTM → IsolationForest → PolicyEngine → NetworkManager
 import json
 import threading
 import time
+import joblib
 import numpy as np
 import paho.mqtt.client as mqtt
 
@@ -21,7 +22,7 @@ from modules.storage import (
 from config import (
     MQTT_BROKER, MQTT_PORT, MQTT_DEVICE_TOPIC, MQTT_ANOMALY_ALERT,
     SEQ_LEN, DEFAULT_THRESHOLD, PREDICTION_ERROR_SCALE_MBPS, QOS_PROFILES,
-    DEVICE_TYPE_CODES,
+    DEVICE_TYPE_CODES, SCALER_PATH,
 )
 
 BROKER = MQTT_BROKER
@@ -31,6 +32,7 @@ TOPIC = MQTT_DEVICE_TOPIC
 _lstm = None
 _iso = None
 _tau = DEFAULT_THRESHOLD
+_scaler = None
 
 REQUIRED = {
     "device_id", "device_type", "bandwidth", "latency",
@@ -113,11 +115,20 @@ def _process(telemetry: dict):
 
     # LSTM traffic prediction.
     bw_window = np.array([s["bandwidth"] for s in history], dtype=float)
-    predicted = predict_next(_lstm, bw_window)
+    # LSTM target traffic was MinMax-scaled during training; scale its input
+    # and inverse-transform its prediction back to Mbps for policy decisions.
+    traffic_scale = float(_scaler.scale_[0])
+    traffic_offset = float(_scaler.min_[0])
+    bw_window_scaled = bw_window * traffic_scale + traffic_offset
+    predicted_scaled = predict_next(_lstm, bw_window_scaled)
+    predicted = (predicted_scaled - traffic_offset) / traffic_scale
     save_prediction(did, predicted, bw)
 
     # Isolation Forest anomaly detection.
-    x_feat = _build_feature_vector(history)
+    # The LSTM and Isolation Forest are trained on scaled features. Apply the
+    # same persisted training scaler at inference to avoid train/serve skew.
+    x_feat_raw = _build_feature_vector(history)
+    x_feat = _scaler.transform(x_feat_raw.reshape(1, -1))[0]
     a_score = get_anomaly_score(_iso, x_feat)
 
     norm_err = normalise_error(
@@ -222,8 +233,13 @@ def _on_message(client, userdata, msg):
 
 
 def start(lstm_model, iso_clf, tau: float = DEFAULT_THRESHOLD):
-    global _lstm, _iso, _tau
+    global _lstm, _iso, _tau, _scaler
     _lstm, _iso, _tau = lstm_model, iso_clf, tau
+    if not SCALER_PATH.exists():
+        raise FileNotFoundError(
+            f"Training scaler not found at {SCALER_PATH}; run preprocessing first."
+        )
+    _scaler = joblib.load(SCALER_PATH)
     init_db()
 
     def _run():
