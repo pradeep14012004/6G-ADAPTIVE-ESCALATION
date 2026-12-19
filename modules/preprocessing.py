@@ -10,7 +10,7 @@ from sklearn.preprocessing import MinMaxScaler
 from pathlib import Path
 from config import (
     DATA_PATH, SCALER_PATH, N_SAMPLES, RANDOM_SEED, SEQ_LEN, TEST_SPLIT,
-    SYNTHETIC_ANOMALY_RATE, DEVICE_TYPE_CODES
+    SYNTHETIC_ANOMALY_RATE, DEVICE_TYPE_FEATURES
 )
 
 
@@ -112,7 +112,8 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     """Add temporal and rolling features."""
     df = df.copy()
-    df["device_type_code"] = df["device_type"].map(DEVICE_TYPE_CODES).astype(float)
+    for device_type, feature_name in DEVICE_TYPE_FEATURES.items():
+        df[feature_name] = (df["device_type"] == device_type).astype(float)
     df["hour"]        = df["timestamp"].dt.hour
     df["day_of_week"] = df["timestamp"].dt.dayofweek
     df["is_peak"]     = ((df["hour"] >= 8) & (df["hour"] <= 20)).astype(int)
@@ -134,7 +135,9 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
 FEATURE_COLS = [
     "traffic_mbps", "latency_ms", "bandwidth_mbps",
-    "packet_loss", "reliability", "jitter_ms", "device_type_code",
+    "packet_loss", "reliability", "jitter_ms",
+    "device_remote_surgery", "device_icu_monitoring",
+    "device_wearable", "device_ambulance",
     "hour", "day_of_week", "is_peak",
     "traffic_roll_mean_6", "traffic_roll_std_6",
     "traffic_roll_mean_12", "traffic_roll_std_12",
