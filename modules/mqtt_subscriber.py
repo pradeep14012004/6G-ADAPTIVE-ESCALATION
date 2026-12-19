@@ -22,7 +22,7 @@ from modules.storage import (
 from config import (
     MQTT_BROKER, MQTT_PORT, MQTT_DEVICE_TOPIC, MQTT_ANOMALY_ALERT,
     SEQ_LEN, DEFAULT_THRESHOLD, PREDICTION_ERROR_SCALE_MBPS, QOS_PROFILES,
-    DEVICE_TYPE_CODES, SCALER_PATH,
+    DEVICE_TYPE_FEATURES, SCALER_PATH,
 )
 
 BROKER = MQTT_BROKER
@@ -62,7 +62,10 @@ def _build_feature_vector(history: list[dict]) -> np.ndarray:
     return np.array([
         bw[-1], lat[-1], bw[-1] * 0.8,
         pl[-1], float(np.clip(100 - pl[-1] * 10, 90, 100)), lat[-1] * 0.1,
-        DEVICE_TYPE_CODES.get(history[-1].get("device_type"), 1.0),
+        *[
+            float(history[-1].get("device_type") == device_type)
+            for device_type in DEVICE_TYPE_FEATURES
+        ],
         hour, day_of_week, is_peak,
         roll6_mean, roll6_std, roll12_mean, roll12_std,
         roll24_mean, roll24_std, diff1, diff2,
