@@ -68,6 +68,34 @@ The research evaluation reported:
 
 These figures are experimental results from the prototype and should not be interpreted as production 6G performance.
 
+## Reviewer-revision experiments
+
+Run the following from the repository root after installing the requirements:
+
+```bash
+# Synthetic service-profile and Isolation Forest contamination sensitivity
+python experiments/dataset_if_sensitivity.py --seed 42 --samples 5000
+
+# Escalation-score ablation (requires an independently labelled CSV)
+python experiments/escalation_ablation.py --input data/escalation_labels.csv
+
+# Real provider-call comparison (requires GROQ_API_KEY and a context JSON file)
+python experiments/llm_benchmark.py --input data/llm_contexts.json --repeats 3
+```
+
+The Isolation Forest experiment varies injected anomaly prevalence independently
+from the model's contamination parameter and evaluates on a chronological holdout.
+The escalation ablation requires independently adjudicated escalation labels;
+do not create those labels from the proposed fused score itself. The LLM benchmark
+measures provider round-trip time and token usage. It does not measure the
+network-control-loop deadline or prove recommendation correctness. Recommendation
+quality must be assessed against an independently reviewed reference decision set.
+
+The current synthetic generator and revised feature pipeline are experimental
+assumptions. Re-run model training after changing the generated dataset or feature
+schema; previously saved scaler and model artifacts are not compatible with the
+new 21-feature Isolation Forest schema.
+
 ## Technology Stack
 
 - Python
