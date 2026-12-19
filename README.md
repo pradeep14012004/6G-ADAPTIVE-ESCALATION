@@ -55,7 +55,7 @@ Local Decision       LLM Reasoning
 
 ## Dataset
 
-The prototype uses a synthetic healthcare network dataset containing approximately **10,000 records and 35 features**. Features include application type, intent, priority, slice type, latency, throughput, packet loss, jitter, bandwidth utilization, connected devices and traffic measurements.
+The current generator produces **5,000 synthetic telemetry records** and **18 numeric engineered features** (plus timestamp, service class and anomaly label). Traffic distributions are conditioned on service class: remote-surgery and ICU traffic have higher nominal load than wearables, while ambulance traffic includes a separate emergency-burst state. Anomaly rate is configurable and should be varied in sensitivity experiments. These assumptions are controlled simulation choices, not empirically validated hospital traffic distributions.
 
 The dataset is synthetic and should not be presented as real hospital or telecom traffic.
 
