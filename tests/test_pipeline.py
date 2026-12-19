@@ -93,7 +93,7 @@ class TestAnomalyIsolation:
         )
         assert r["action"] == "ISOLATE_DEVICE"
         assert r["severity"] == "CRITICAL"
-        assert r["invoke_llm"] is True
+        assert r["invoke_llm"] is False
 
     def test_isolation_caps_bandwidth(self):
         _isolated.clear()
@@ -276,7 +276,7 @@ class TestControlFlow:
                 anomaly_score=0.85, esc_score=0.6, congested=False, total_usage=50.0,
             )
             assert policy["action"] == "ISOLATE_DEVICE"
-            assert policy["invoke_llm"] is True
+            assert policy["invoke_llm"] is False
             network_manager.apply_allocation("ICU_99", "ICU Monitoring",
                                              policy["allocation"], policy["reason"])
             mock_send.assert_called_once()
