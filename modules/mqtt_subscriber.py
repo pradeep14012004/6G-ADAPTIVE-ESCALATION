@@ -20,7 +20,7 @@ from modules.storage import (
 )
 from config import (
     MQTT_BROKER, MQTT_PORT, MQTT_DEVICE_TOPIC, MQTT_ANOMALY_ALERT,
-    SEQ_LEN, DEFAULT_THRESHOLD, PREDICTION_ERROR_SCALE_MBPS,
+    SEQ_LEN, DEFAULT_THRESHOLD, PREDICTION_ERROR_SCALE_MBPS, QOS_PROFILES,
 )
 
 BROKER = MQTT_BROKER
@@ -77,13 +77,36 @@ def _process(telemetry: dict):
 
     history = sim_state.get_history(did)
     if len(history) < SEQ_LEN:
-        sim_state.update({
-            **telemetry, "predicted_bw": bw, "anomaly_score": 0.0,
-            "escalation_score": 0.0, "llm_needed": False,
-            "llm_response": None, "congested": False,
-            "total_network_usage": 0.0,
-            "decision_path": "emergency_fast_path" if emergency else "warmup",
-        })
+        # Emergency traffic must receive deterministic local handling even
+        # during model warm-up, before an LSTM/Isolation Forest decision exists.
+        if emergency:
+            profile = QOS_PROFILES.get(dtype, QOS_PROFILES["ICU Monitoring"])
+            allocation = {
+                "allocated_bandwidth": profile["bandwidth_mbps"],
+                "allocated_latency": profile["latency_ms"],
+                "priority": "Critical",
+            }
+            reason = "Emergency fast path during model warm-up; LLM bypassed"
+            network_manager.apply_allocation(did, dtype, allocation, reason)
+            save_action(did, "EMERGENCY_FAST_PATH", "CRITICAL", reason)
+            sim_state.add_event(f"🔴 EMERGENCY_FAST_PATH on {did} — {reason}")
+            sim_state.update({
+                **telemetry, "predicted_bw": bw, "anomaly_score": 0.0,
+                "escalation_score": 0.0, "llm_needed": False,
+                "llm_response": None, "congested": network_manager.is_congested(),
+                "total_network_usage": network_manager.get_total_usage(),
+                "allocated_bandwidth": allocation["allocated_bandwidth"],
+                "allocated_latency": allocation["allocated_latency"],
+                "policy_action": "EMERGENCY_FAST_PATH",
+                "decision_path": "emergency_fast_path",
+            })
+        else:
+            sim_state.update({
+                **telemetry, "predicted_bw": bw, "anomaly_score": 0.0,
+                "escalation_score": 0.0, "llm_needed": False,
+                "llm_response": None, "congested": False,
+                "total_network_usage": 0.0, "decision_path": "warmup",
+            })
         return
 
     # LSTM traffic prediction.
