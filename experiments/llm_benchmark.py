@@ -4,7 +4,9 @@ Reproducible LLM-path benchmark for the reviewer response.
 Input: JSON list of telemetry contexts, each containing:
 device_type, traffic_mbps, predicted_mbps, pred_error, confidence,
 anomaly_score, escalation_score, latency_ms, bandwidth_mbps,
-reliability, current_slice, qos_score.
+reliability, current_slice, qos_score. For recommendation-quality scoring, optionally include
+human-adjudicated expected_slice, expected_bandwidth, expected_latency, and
+expected_priority fields. Do not derive reference decisions from the LLM output.
 
 This script makes real provider calls. Run only with an explicitly configured
 GROQ_API_KEY. It measures API round-trip latency and provider-reported token
@@ -47,6 +49,35 @@ qos_score={c['qos_score']}
 """
 
 
+def reference_metrics(parsed, context):
+    """Compare output with optional independently adjudicated reference fields."""
+    metrics = {
+        "slice_match": "",
+        "priority_match": "",
+        "bandwidth_abs_error_mbps": "",
+        "latency_abs_error_ms": "",
+    }
+    if "expected_slice" in context:
+        metrics["slice_match"] = str(
+            str(parsed.get("slice", "")).strip().lower()
+            == str(context["expected_slice"]).strip().lower()
+        )
+    if "expected_priority" in context:
+        metrics["priority_match"] = str(
+            str(parsed.get("priority", "")).strip().lower()
+            == str(context["expected_priority"]).strip().lower()
+        )
+    if "expected_bandwidth" in context:
+        metrics["bandwidth_abs_error_mbps"] = abs(
+            float(parsed["bandwidth"]) - float(context["expected_bandwidth"])
+        )
+    if "expected_latency" in context:
+        metrics["latency_abs_error_ms"] = abs(
+            float(parsed["latency"]) - float(context["expected_latency"])
+        )
+    return metrics
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, help="JSON file containing a list of telemetry contexts")
@@ -74,6 +105,8 @@ def main():
                         "invoked": False, "success": True, "latency_ms": 0.0,
                         "prompt_tokens": 0, "completion_tokens": 0,
                         "estimated_cost_usd": 0.0, "valid_json": "",
+                        "slice_match": "", "priority_match": "",
+                        "bandwidth_abs_error_mbps": "", "latency_abs_error_ms": "",
                         "recommendation": "", "error": "",
                     })
                     continue
@@ -104,6 +137,7 @@ def main():
                         "invoked": True, "success": True, "latency_ms": elapsed_ms,
                         "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
                         "estimated_cost_usd": cost, "valid_json": True,
+                        **reference_metrics(parsed, context),
                         "recommendation": json.dumps(parsed, ensure_ascii=False), "error": "",
                     })
                 except Exception as exc:
@@ -113,6 +147,8 @@ def main():
                         "latency_ms": (time.perf_counter() - started) * 1000,
                         "prompt_tokens": 0, "completion_tokens": 0,
                         "estimated_cost_usd": 0.0, "valid_json": False,
+                        "slice_match": "", "priority_match": "",
+                        "bandwidth_abs_error_mbps": "", "latency_abs_error_ms": "",
                         "recommendation": "", "error": str(exc),
                     })
 
