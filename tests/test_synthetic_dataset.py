@@ -19,6 +19,9 @@ def test_device_type_is_associated_with_traffic_profile():
 
 def test_engineered_features_include_device_context_and_are_numeric():
     df = engineer_features(clean_data(generate_dataset(n=100, seed=3)))
-    assert "device_type_code" in FEATURE_COLS
+    assert {
+        "device_remote_surgery", "device_icu_monitoring",
+        "device_wearable", "device_ambulance",
+    }.issubset(FEATURE_COLS)
     assert df[FEATURE_COLS].shape[1] == len(FEATURE_COLS)
     assert np.isfinite(df[FEATURE_COLS].to_numpy()).all()
