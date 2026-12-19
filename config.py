@@ -25,11 +25,11 @@ THRESHOLD_PATH     = MODEL_DIR / "optimal_threshold.json"
 N_SAMPLES        = 5000
 RANDOM_SEED      = 42
 SYNTHETIC_ANOMALY_RATE = float(os.getenv("SYNTHETIC_ANOMALY_RATE", "0.05"))
-DEVICE_TYPE_CODES = {
-    "Remote Surgery": 0.0,
-    "ICU Monitoring": 1.0,
-    "Wearable Devices": 2.0,
-    "Emergency Ambulance": 3.0,
+DEVICE_TYPE_FEATURES = {
+    "Remote Surgery": "device_remote_surgery",
+    "ICU Monitoring": "device_icu_monitoring",
+    "Wearable Devices": "device_wearable",
+    "Emergency Ambulance": "device_ambulance",
 }
 
 # ── LSTM ───────────────────────────────────────────────────────────────────
